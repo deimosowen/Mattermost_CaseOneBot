@@ -1,13 +1,13 @@
 <% layout('layout') -%>
 <% block('title', 'Сообщение о патче' ); -%>
 
-<div class="container my-5">
+<div class="container my-5 patch-page">
     <div class="row">
         <div class="col-12 col-lg-10 mx-auto">
             <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 class="mb-0">
-                    <i class="bi bi-patch-check me-2"></i>Сообщение о патче
-                </h2>
+                <div class="workspace-page-title"><h1 class="mb-0">
+                    Сообщение о патче
+                </h1><% if (typeof workspaceDesign !== 'undefined' && workspaceDesign === 'workspace') { %><p class="workspace-page-description">Подготовьте сообщение о патче и проверьте связанные задачи.</p><% } %></div>
                 <a href="/" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-arrow-left me-1"></i>Назад
                 </a>
@@ -16,24 +16,17 @@
             <% if (status === 'success') { %>
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     <i class="bi bi-check-circle me-2"></i><strong>Сообщение о патче успешно отправлено!</strong>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             <% } else if (status === 'error') { %>
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     <i class="bi bi-exclamation-triangle me-2"></i><strong>Произошла ошибка при отправке сообщения.</strong>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             <% } %>
 
-            <div class="card shadow-sm">
-                <div class="card-header">
-                    <h5 class="mb-0">
-                        <i class="bi bi-file-earmark-text me-2"></i>Информация о патче
-                    </h5>
-                </div>
-                <div class="card-body">
-                    <form action="/patch/create" method="post" id="patchForm">
-                        <div class="mb-3">
+<form action="/patch/create" method="post" id="patchForm" class="patch-form-grid">
+<section class="card patch-task"><div class="card-body"><h2 class="patch-section-title"><span>1</span> Задача патча</h2><p class="patch-section-hint">Выберите задачу Jira или введите её ключ. Связанные данные загрузятся автоматически.</p><div class="mb-3">
                             <label for="taskId" class="form-label">
                                 <i class="bi bi-ticket-perforated me-1"></i>Задача патча <span class="text-danger">*</span>
                             </label>
@@ -54,15 +47,16 @@
                         
                         <div class="mb-3" id="fixVersionsContainer" style="display: none;">
                             <label class="form-label">
-                                <i class="bi bi-tag me-1"></i>Fix Versions
+                                <i class="bi bi-tag me-1"></i>Версии исправления
                             </label>
                             <div id="fixVersionsDisplay"></div>
                         </div>
 
-                        <div class="row">
+                        </div></section>
+<section class="card patch-build"><div class="card-body"><h2 class="patch-section-title"><span>2</span> Сборки</h2><p class="patch-section-hint">Проверьте версии Backend и Frontend перед отправкой.</p><div class="row">
                             <div class="col-md-6 mb-3">
                                 <label for="backVersion" class="form-label">
-                                    <i class="bi bi-server me-1"></i>Back-End версия сборки
+                                    <i class="bi bi-server me-1"></i>Backend · версия сборки
                                 </label>
                                 <input type="text" class="form-control" id="backVersion" name="backVersion"
                                     placeholder="Например: 75.11.334" value="<%= taskData && taskData.backVersion ? taskData.backVersion : '' %>" required>
@@ -70,7 +64,7 @@
 
                             <div class="col-md-6 mb-3">
                                 <label for="frontVersion" class="form-label">
-                                    <i class="bi bi-laptop me-1"></i>Front-End версия сборки
+                                    <i class="bi bi-laptop me-1"></i>Frontend · версия сборки
                                 </label>
                                 <input type="text" class="form-control" id="frontVersion" name="frontVersion"
                                     placeholder="Например: 75.2.626" value="<%= taskData && taskData.frontVersion ? taskData.frontVersion : '' %>" required>
@@ -85,11 +79,12 @@
                                 placeholder="https://jira.parcsis.org/browse/CASEM-XXXXX#comment-...">
                         </div>
 
-                        <div class="mb-3">
-                            <label for="subtasks" class="form-label">
+                        </div></section>
+<section class="card patch-dependencies"><div class="card-body"><h2 class="patch-section-title"><span>3</span> Состав патча</h2><div class="mb-3">
+                            <label id="subtasksLabel" class="form-label">
                                 <i class="bi bi-list-task me-1"></i>Задачи в патче (Зависит от)
                             </label>
-                            <div id="subtasksContainer">
+                            <div id="subtasksContainer" role="group" aria-labelledby="subtasksLabel">
                                 <% if (taskData && taskData.dependencies && taskData.dependencies.length > 0) { %>
                                     <% taskData.dependencies.forEach((dep, index) => { %>
                                         <div class="input-group mb-2 subtask-item">
@@ -122,7 +117,8 @@
                             </div>
                         </div>
 
-                        <div class="mb-3">
+                        </div></section>
+<section class="card patch-comment"><div class="card-body"><h2 class="patch-section-title">Комментарий</h2><div class="mb-3">
                             <label for="comment" class="form-label">
                                 <i class="bi bi-chat-left-text me-1"></i>Комментарий (опционально)
                             </label>
@@ -130,18 +126,9 @@
                                 placeholder="Дополнительный комментарий" rows="3"></textarea>
                         </div>
 
-                        <div class="d-grid">
-                            <button type="submit" class="btn btn-success" id="submitButton">
-                                <i class="bi bi-send me-1"></i>Отправить сообщение в канал
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
+                        </div></section>
+<div class="patch-submit"><p>Проверьте версии и состав патча. Кнопка отправит сообщение в настроенный канал.</p><button type="submit" class="btn btn-primary" id="submitButton"><i class="bi bi-send me-2" aria-hidden="true"></i>Отправить сообщение в канал</button></div>
+</form></div></div></div>
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/css/tom-select.bootstrap5.min.css" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/js/tom-select.complete.min.js"></script>
 
@@ -587,58 +574,4 @@
     });
 </script>
 
-<style>
-    /* === Tom Select: Dark Mode Fixes === */
-    [data-bs-theme="dark"] .ts-control,
-    body.dark .ts-control {
-        background-color: #212529 !important;
-        color: #f8f9fa !important;
-        border-color: #495057 !important;
-    }
-
-    [data-bs-theme="dark"] .ts-control:focus,
-    body.dark .ts-control:focus {
-        border-color: #0d6efd !important;
-        box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25) !important;
-    }
-
-    [data-bs-theme="dark"] .ts-control input,
-    body.dark .ts-control input {
-        color: #f8f9fa !important;
-        caret-color: #0d6efd !important;
-    }
-
-    [data-bs-theme="dark"] .ts-dropdown,
-    body.dark .ts-dropdown {
-        background-color: #212529 !important;
-        border-color: #343a40 !important;
-        color: #f8f9fa !important;
-    }
-
-    [data-bs-theme="dark"] .ts-dropdown .option {
-        background-color: transparent !important;
-        color: #dee2e6 !important;
-    }
-
-    [data-bs-theme="dark"] .ts-dropdown .option:hover,
-    [data-bs-theme="dark"] .ts-dropdown .option.active,
-    body.dark .ts-dropdown .option.active {
-        background-color: #495057 !important;
-        color: #ffffff !important;
-    }
-
-    [data-bs-theme="dark"] .ts-dropdown .option span.text-muted {
-        color: #adb5bd !important;
-    }
-
-    [data-bs-theme="dark"] .ts-dropdown mark,
-    body.dark .ts-dropdown mark {
-        background-color: transparent !important;
-        color: #0d6efd !important;
-        font-weight: 600;
-    }
-
-    [data-bs-theme="dark"] .ts-wrapper.single .ts-control>.item {
-        color: #e9ecef !important;
-    }
-</style>
+<link rel="stylesheet" href="/css/patch.css">

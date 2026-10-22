@@ -1,0 +1,36 @@
+.admin-overview { --admin-surface:var(--ws-surface,var(--bs-body-bg)); --admin-raised:var(--ws-raised,var(--bs-tertiary-bg)); --admin-text:var(--ws-text,var(--bs-body-color)); --admin-muted:var(--ws-muted,var(--bs-secondary-color)); --admin-border:var(--ws-border,var(--bs-border-color)); }
+.admin-page-heading,.admin-section-heading,.admin-card-header { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.admin-page-heading { align-items:flex-start; margin-bottom:24px; }
+.admin-page-heading h1 { margin:0; font-size:28px; font-weight:750; letter-spacing:-.7px; }
+.admin-page-heading p { color:var(--admin-muted); font-size:13px; margin:8px 0 0; }
+.admin-quick-links { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:28px; }
+.admin-quick-links a { display:flex; align-items:center; gap:10px; padding:14px; border:1px solid var(--admin-border); border-radius:9px; color:var(--admin-text); text-decoration:none; font-size:12px; }
+.admin-quick-links a:hover { background:var(--admin-raised); border-color:var(--ws-accent,var(--bs-primary)); }
+.admin-quick-links a>i:first-child { color:var(--ws-accent,var(--bs-primary)); font-size:18px; }
+.admin-quick-links a>i:last-child { margin-left:auto; color:var(--admin-muted); font-size:10px; }
+.admin-section-heading { margin-bottom:16px; }
+.admin-overview h2 { font-size:16px; font-weight:700; margin:0; }
+.admin-section-heading p,.admin-card-header p { color:var(--admin-muted); font-size:12px; margin:7px 0 0; }
+.admin-overview .admin-card { border:1px solid var(--admin-border); border-radius:12px; background:var(--admin-surface); }
+.admin-card-header { padding:18px 22px; border-bottom:1px solid var(--admin-border); }
+.admin-card-body { padding:20px 22px; }
+.admin-health-grid .admin-card { height:100%; }
+.admin-overview .health-dot { display:inline-block; width:8px; height:8px; border-radius:50%; flex-shrink:0; }
+.admin-overview .health-dot.ok { background:var(--bs-success); }
+.admin-overview .health-dot.err { background:var(--bs-danger); }
+.admin-overview .health-dot.off { background:var(--bs-secondary); }
+.admin-health-grid [id$="-ms"] { overflow-wrap:anywhere; font-size:11px!important; }
+.admin-health-grid .admin-card-body { padding:18px; }
+.admin-log-filters { display:flex; flex-wrap:wrap; gap:16px; padding:18px 22px; }
+.admin-log-filters label { display:block; font-size:12px; color:var(--admin-muted); min-width:180px; }
+.admin-log-filters select { margin-top:6px; }
+.admin-overview .log-viewer { margin:0 22px 22px; padding:18px; min-height:160px; max-height:480px; overflow:auto; background:var(--admin-raised); color:var(--admin-text); border:1px solid var(--admin-border); border-radius:8px; font-family:Consolas,monospace; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
+.admin-account { border-top:1px solid var(--admin-border); margin-top:24px; }
+.admin-account summary { display:flex; align-items:center; justify-content:space-between; padding:18px 0; font-size:13px; cursor:pointer; list-style:none; }
+.admin-account summary::-webkit-details-marker { display:none; }
+.admin-account[open] summary i { transform:rotate(180deg); }
+.admin-account dl { display:grid; grid-template-columns:130px minmax(0,1fr); gap:10px 20px; font-size:12px; }
+.admin-account dt { font-weight:500; color:var(--admin-muted); }
+.admin-account dd { margin:0; overflow-wrap:anywhere; }
+@media(max-width:1199px) { .admin-quick-links { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:575px) { .admin-page-heading,.admin-card-header { flex-wrap:wrap; } .admin-page-heading h1 { font-size:25px; } .admin-quick-links { grid-template-columns:1fr; } .admin-card-header,.admin-card-body,.admin-log-filters { padding:16px; } .admin-log-filters label { width:100%; min-width:0; } .admin-overview .log-viewer { margin:0 16px 16px; } }

@@ -1,0 +1,26 @@
+<% layout('layout') -%>
+<% block('title', task ? task.key + ' · Ревью' : 'Ревью'); -%>
+<div class="workspace-review-detail">
+    <a href="/#myReviews" class="workspace-text-link mb-4">← К моим ревью</a>
+    <% if (error) { %><div class="alert alert-warning" role="alert"><%= error %></div><% } %>
+    <% if (task) { %>
+    <div class="workspace-eyebrow"><%= task.key %> / РЕВЬЮ</div>
+    <h1 class="mt-3 mb-4"><%= task.summary %></h1>
+    <div class="workspace-panel p-4">
+        <dl class="workspace-detail-grid">
+            <dt>Статус в боте</dt><dd><span class="badge text-bg-primary"><%= task.status %></span></dd>
+            <dt>Ваша роль</dt><dd><%= [task.assignedToMe ? 'Ревьювер' : '', task.submittedByMe ? 'Автор публикации' : ''].filter(Boolean).join(' · ') %></dd>
+            <dt>Канал</dt><dd><%= task.channel %></dd>
+            <dt>Ревьюверы</dt><dd><%= task.reviewer || 'Не назначены' %></dd>
+            <dt>Последнее обновление</dt><dd><time data-local-time="<%= task.updatedAt || task.createdAt %>"><%= task.updatedAt || task.createdAt %> UTC</time></dd>
+        </dl>
+        <div class="d-flex flex-wrap gap-2 mt-4">
+            <% if (task.jiraUrl) { %><a class="btn btn-primary" href="<%= task.jiraUrl %>" target="_blank" rel="noopener noreferrer">Задача в Jira ↗</a><% } %>
+            <% if (task.mergeRequestUrl) { %><a class="btn btn-outline-secondary" href="<%= task.mergeRequestUrl %>" target="_blank" rel="noopener noreferrer">Merge request ↗</a><% } %>
+            <% if (task.postUrl) { %><a class="btn btn-outline-secondary" href="<%= task.postUrl %>" target="_blank" rel="noopener noreferrer">Обсуждение в Mattermost ↗</a><% } %>
+        </div>
+    </div>
+    <% if (task.jiraUnavailable) { %><p class="text-body-secondary mt-3">Jira сейчас недоступна. Показаны последние данные, сохранённые ботом.</p><% } %>
+    <p class="text-body-secondary mt-3 small">Назначения и статус обновляются ботом при обработке ревью. Актуальное состояние задачи доступно в Jira.</p>
+    <% } %>
+</div>

@@ -1,7 +1,7 @@
 <% layout('layout') -%>
     <% block('title', 'Настройки дежурств' ); -%>
 
-        <div class="container my-5">
+        <div class="container my-5 duty-settings-page">
             <!-- Скрытые поля для передачи данных в JavaScript -->
             <input type="hidden" id="dataChannelId" value="<%= channel_id %>">
             <input type="hidden" id="dataSchedule" value="<%= scheduleJson %>">
@@ -15,36 +15,21 @@
             <div class="row">
                 <div class="col-12 col-lg-10 mx-auto">
                     <div class="d-flex justify-content-between align-items-center mb-4">
-                        <h2 class="mb-0">
-                            <i class="bi bi-calendar-check me-2"></i>Настройки дежурств
-                            <% if (channel) { %>
-                                <small class="text-muted">— <%= channel.name %></small>
-                                <% } %>
-                        </h2>
+                        <div class="workspace-page-title"><h1 class="mb-0">
+                            Настройки дежурств
+</h1><% if (typeof workspaceDesign !== 'undefined' && workspaceDesign === 'workspace') { %><p class="workspace-page-description"><%= channel ? channel.name : 'Канал' %> · Участники, порядок смен и правила упоминаний.</p><% } %></div>
                         <a href="/duty/list" class="btn btn-outline-secondary btn-sm">
                             <i class="bi bi-arrow-left me-1"></i>Назад к списку
                         </a>
                     </div>
 
-                    <div class="card shadow-sm mb-4">
-                        <div class="card-header">
-                            <h5 class="mb-0">
-                                <i class="bi bi-clock-history me-2"></i>Расписание
-                            </h5>
-                        </div>
-                        <div class="card-body">
-                            <p class="mb-0 text-muted" id="cronDescription">
-                                <i class="bi bi-hourglass-split me-2"></i>Загрузка расписания...
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="card shadow-sm mb-4">
+                    <p class="duty-schedule-line" id="cronDescription"><i class="bi bi-clock me-2" aria-hidden="true"></i>Загрузка расписания…</p>
+                    <div class="card shadow-sm mb-4 duty-settings-section" id="dutyQueue">
                         <div class="card-header d-flex justify-content-between align-items-center">
                             <h5 class="mb-0">
                                 <i class="bi bi-people me-2"></i>Очередь дежурных
                             </h5>
-                            <button type="button" class="btn btn-success btn-sm" data-bs-toggle="modal"
+                            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal"
                                 data-bs-target="#addUserModal">
                                 <i class="bi bi-person-plus me-1"></i>Добавить
                             </button>
@@ -58,13 +43,13 @@
                                                 <th style="width: 50px;">#</th>
                                                 <th scope="col">Имя</th>
                                                 <th scope="col">Статус</th>
-                                                <th scope="col">Когда будет дежурным</th>
+                                                <th scope="col">Ближайшая смена</th>
                                                 <th scope="col" class="text-end">Действия</th>
                                             </tr>
                                         </thead>
                                         <tbody id="sortableTableBody">
                                             <% employees.forEach((employee, index)=> { %>
-                                                <tr data-id="<%= employee.id %>" data-index="<%= index %>">
+                                                <tr class="<%= employee.status === 'Текущий' ? 'duty-row-current' : '' %>" data-id="<%= employee.id %>" data-index="<%= index %>">
                                                     <td class="align-middle">
                                                         <span class="badge bg-secondary">
                                                             <%= index + 1 %>
@@ -84,13 +69,13 @@
                                                             </span>
                                                             <% } %>
                                                         <% if(employee.return_date) { %>
-                                                            </br>
+                                                            <br>
                                                             <span class="badge bg-warning text-dark">
                                                                 до <%= employee.return_date %>
                                                             </span>
                                                             <% } %>
                                                                 <% if(employee.isUnsheduled) { %>
-                                                                    </br>
+                                                                    <br>
                                                                     <span class="badge bg-warning text-dark">
                                                                         Внеочередной
                                                                     </span>
@@ -101,129 +86,21 @@
                                                             <i class="bi bi-hourglass-split me-1"></i>Расчет...
                                                         </span>
                                                     </td>
-                                                    <td class="text-end align-middle">
-                                                        <% if (employee.status==='Текущий' ) { %>
-                                                            <form action="/duty/change-next" method="post"
-                                                                style="display: inline;">
-                                                                <input type="hidden" name="channel_id"
-                                                                    value="<%= channel_id %>">
-                                                                <button type="submit"
-                                                                    class="btn btn-outline-light btn-sm me-2">Сменить</button>
-                                                            </form>
-                                                            <% if (isAdmin) { %>
-                                                                <form action="/duty/change-next" method="post"
-                                                                    style="display: inline;"
-                                                                    onsubmit="return confirm('Принудительно сменить дежурного без проверок доступности?');">
-                                                                    <input type="hidden" name="channel_id"
-                                                                        value="<%= channel_id %>">
-                                                                    <input type="hidden" name="force" value="true">
-                                                                    <button type="submit"
-                                                                        class="btn btn-outline-danger btn-sm me-2">
-                                                                        Форс смена
-                                                                    </button>
-                                                                </form>
-                                                                <% } %>
-                                                            <form action="/duty/update-status" method="post"
-                                                                style="display: inline;"
-                                                                id="statusForm-<%= employee.id %>">
-                                                                <input type="hidden" name="id"
-                                                                    value="<%= employee.id %>">
-                                                                <input type="hidden" name="username"
-                                                                    value="<%= employee.username %>">
-                                                                <input type="hidden" name="channel_id"
-                                                                    value="<%= channel_id %>">
-                                                                <input type="hidden" name="status" value="-1">
-                                                                <div class="btn-group">
-                                                                    <button type="submit"
-                                                                        class="btn btn-outline-warning btn-sm">Сдвинуть</button>
-                                                                    <button type="button"
-                                                                        class="btn btn-outline-warning dropdown-toggle dropdown-toggle-split btn-sm"
-                                                                        data-bs-toggle="dropdown"
-                                                                        aria-expanded="false"
-                                                                        data-bs-reference="parent">
-                                                                        <span class="visually-hidden">Действия</span>
-                                                                    </button>
-                                                                    <ul class="dropdown-menu">
-                                                                        <li><button type="button"
-                                                                                class="dropdown-item text-danger"
-                                                                                onclick="deleteUser('<%= employee.id %>')">
-                                                                                <i class="bi bi-trash me-2"></i>Удалить
-                                                                            </button>
-                                                                        </li>
-                                                                    </ul>
-                                                                </div>
-                                                            </form>
-                                                            <% } else { %>
-                                                                <form action="/duty/update-status" method="post"
-                                                                    id="statusForm-<%= employee.id %>">
-                                                                    <input type="hidden" name="id"
-                                                                        value="<%= employee.id %>">
-                                                                    <input type="hidden" name="username"
-                                                                        value="<%= employee.username %>">
-                                                                    <input type="hidden" name="channel_id"
-                                                                        value="<%= channel_id %>">
-                                                                    <% if (employee.status==='Активный' ) { %>
-                                                                        <input type="hidden" name="status" value="1">
-                                                                        <input type="hidden" name="return_date"
-                                                                            value="">
-                                                                        <div class="btn-group">
-                                                                            <button type="submit"
-                                                                                class="btn btn-outline-danger btn-sm">Отключить</button>
-                                                                            <button type="button"
-                                                                                class="btn btn-outline-danger dropdown-toggle dropdown-toggle-split btn-sm"
-                                                                                data-bs-toggle="dropdown"
-                                                                                aria-expanded="false"
-                                                                                data-bs-reference="parent">
-                                                                                <span
-                                                                                    class="visually-hidden">Отключить</span>
-                                                                            </button>
-                                                                            <ul class="dropdown-menu">
-                                                                                <li><a class="dropdown-item" href="#"
-                                                                                        data-bs-toggle="modal"
-                                                                                        data-bs-username="<%= employee.name %>"
-                                                                                        data-bs-target="#disableUntilDateModal">Отключить
-                                                                                        до
-                                                                                        даты</a>
-                                                                                </li>
-                                                                                <li>
-                                                                                    <hr class="dropdown-divider">
-                                                                                </li>
-                                                                                <li><button type="button"
-                                                                                        class="dropdown-item text-danger"
-                                                                                        onclick="deleteUser('<%= employee.id %>')">
-                                                                                        <i class="bi bi-trash me-2"></i>Удалить
-                                                                                    </button>
-                                                                                </li>
-                                                                            </ul>
-                                                                        </div>
-                                                                        <% } else if (employee.status==='Отключен' ) {
-                                                                            %>
-                                                                            <input type="hidden" name="status"
-                                                                                value="0">
-                                                                            <div class="btn-group">
-                                                                                <button type="submit"
-                                                                                    class="btn btn-outline-primary btn-sm">Включить</button>
-                                                                                <button type="button"
-                                                                                    class="btn btn-outline-primary dropdown-toggle dropdown-toggle-split btn-sm"
-                                                                                    data-bs-toggle="dropdown"
-                                                                                    aria-expanded="false"
-                                                                                    data-bs-reference="parent">
-                                                                                    <span
-                                                                                        class="visually-hidden">Действия</span>
-                                                                                </button>
-                                                                                <ul class="dropdown-menu">
-                                                                                    <li><button type="button"
-                                                                                            class="dropdown-item text-danger"
-                                                                                            onclick="deleteUser('<%= employee.id %>')">
-                                                                                            <i class="bi bi-trash me-2"></i>Удалить
-                                                                                        </button>
-                                                                                    </li>
-                                                                                </ul>
-                                                                            </div>
-                                                                            <% } %>
-                                                                </form>
-                                                                <% } %>
-
+<td class="text-end align-middle">
+<button type="button" class="btn btn-outline-secondary btn-sm duty-actions-trigger" popovertarget="dutyActions-<%= employee.id %>" aria-label="Действия: <%= employee.name %>">Действия <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
+<div class="duty-action-menu" id="dutyActions-<%= employee.id %>" popover>
+<p class="duty-action-person"><%= employee.name %></p>
+<% if (employee.status === 'Текущий') { %>
+<form action="/duty/change-next" method="post"><input type="hidden" name="channel_id" value="<%= channel_id %>"><button type="submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Сменить дежурного</button></form>
+<% if (isAdmin) { %><form action="/duty/change-next" method="post" onsubmit="return confirm('Принудительно сменить дежурного без проверок доступности?');"><input type="hidden" name="channel_id" value="<%= channel_id %>"><input type="hidden" name="force" value="true"><button type="submit"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Принудительная смена</button></form><% } %>
+<% } %>
+<form action="/duty/update-status" method="post" id="statusForm-<%= employee.id %>">
+<input type="hidden" name="id" value="<%= employee.id %>"><input type="hidden" name="username" value="<%= employee.username %>"><input type="hidden" name="channel_id" value="<%= channel_id %>">
+<% if (employee.status === 'Текущий') { %><input type="hidden" name="status" value="-1"><button type="submit"><i class="bi bi-arrow-right" aria-hidden="true"></i>Сдвинуть</button>
+<% } else if (employee.status === 'Активный') { %><input type="hidden" name="status" value="1"><input type="hidden" name="return_date" value=""><button type="submit"><i class="bi bi-pause-circle" aria-hidden="true"></i>Отключить</button><button type="button" data-bs-toggle="modal" data-bs-username="<%= employee.name %>" data-bs-target="#disableUntilDateModal"><i class="bi bi-calendar-x" aria-hidden="true"></i>Отключить до даты</button>
+<% } else if (employee.status === 'Отключен') { %><input type="hidden" name="status" value="0"><button type="submit"><i class="bi bi-play-circle" aria-hidden="true"></i>Включить</button><% } %>
+<div class="duty-action-divider"></div><button type="button" class="duty-action-delete" onclick="deleteUser('<%= employee.id %>')"><i class="bi bi-trash" aria-hidden="true"></i>Удалить из очереди</button>
+</form></div>
                                                     </td>
                                                 </tr>
                                                 <% }) %>
@@ -231,7 +108,7 @@
                                     </table>
                                 </div>
                                 <div class="form-text mt-2">
-                                    <i class="bi bi-info-circle me-1"></i>Перетащите строки для изменения порядка
+                                    <i class="bi bi-info-circle me-1"></i>Перетащите строку, чтобы изменить порядок. Порядок сохраняется сразу. Даты смен ориентировочные.
                                 </div>
                                 <% } else { %>
                                     <div class="text-center py-4">
@@ -246,12 +123,12 @@
                         </div>
                     </div>
 
-                    <div class="card shadow-sm mb-4">
+                    <details class="card shadow-sm mb-4 duty-settings-section duty-mentions" id="dutyMentions"><summary><span>Правила упоминаний <small><%= tagSettings ? tagSettings.length : 0 %></small></span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
                         <div class="card-header d-flex justify-content-between align-items-center">
                             <h5 class="mb-0">
-                                <i class="bi bi-tag me-2"></i>Тэгание дежурного в тредах
+                                <i class="bi bi-tag me-2"></i>Упоминания дежурного в тредах
                             </h5>
-                            <button type="button" class="btn btn-success btn-sm" onclick="openAddTagSettingModal()">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="openAddTagSettingModal()">
                                 <i class="bi bi-plus-circle me-1"></i>Добавить настройку
                             </button>
                         </div>
@@ -315,7 +192,7 @@
                                                                 <i class="bi bi-pencil"></i>
                                                             </button>
                                                             <button type="button" class="btn btn-sm btn-outline-danger"
-                                                                onclick="deleteTagSetting(<%= setting.id %>)">
+                                                                aria-label="Удалить правило" onclick="deleteTagSetting(<%= setting.id %>)">
                                                                 <i class="bi bi-trash"></i>
                                                             </button>
                                                         </td>
@@ -327,7 +204,7 @@
                                     <% } else { %>
                                         <div class="text-center py-4">
                                             <i class="bi bi-tag text-muted" style="font-size: 3rem;"></i>
-                                            <p class="text-muted mt-3">Настройки тэгания не добавлены</p>
+                                            <p class="text-muted mt-3">Правила упоминаний не добавлены</p>
                                             <p class="text-muted small">
                                                 При упоминании указанного тега в треде будет автоматически тэгаться
                                                 текущий дежурный
@@ -336,20 +213,20 @@
                                         <% } %>
                             </div>
                         </div>
-                    </div>
+                    </details>
                 </div>
             </div>
         </div>
 
         <!-- Modal для добавления пользователя -->
-        <div class="modal fade" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalLabel" aria-hidden="true">
+        <div class="modal fade duty-settings-modal" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title" id="addUserModalLabel">
                             <i class="bi bi-person-plus me-2"></i>Добавить пользователя
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
                     </div>
                     <div class="modal-body">
                         <form action="/duty/add-user" method="post" id="addUserForm">
@@ -371,7 +248,7 @@
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="submit" form="addUserForm" class="btn btn-success" id="addUserBtn">
+                        <button type="submit" form="addUserForm" class="btn btn-primary" id="addUserBtn">
                             <i class="bi bi-check-circle me-1"></i>Добавить
                         </button>
                     </div>
@@ -380,22 +257,22 @@
         </div>
 
         <!-- Modal для добавления/редактирования настройки тэгания -->
-        <div class="modal fade" id="addTagSettingModal" tabindex="-1" aria-labelledby="addTagSettingModalLabel"
+        <div class="modal fade duty-settings-modal" id="addTagSettingModal" tabindex="-1" aria-labelledby="addTagSettingModalLabel"
             aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title" id="addTagSettingModalLabel">
-                            <i class="bi bi-tag me-2"></i>Настройка тэгания дежурного
+                            <i class="bi bi-tag me-2"></i>Настройка упоминания дежурного
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
                     </div>
                     <div class="modal-body">
                         <form id="tagSettingForm">
                             <input type="hidden" id="tagSettingId" name="id" value="">
                             <div class="mb-3">
                                 <label for="tagInput" class="form-label">
-                                    <i class="bi bi-at me-1"></i>Тег для тэгания
+                                    <i class="bi bi-at me-1"></i>Тег для упоминания
                                 </label>
                                 <div class="input-group">
                                     <span class="input-group-text">@</span>
@@ -437,9 +314,9 @@
                                 <textarea class="form-control" id="messageTemplateInput" name="message_template"
                                     rows="3" placeholder="{duty_mention}"></textarea>
                                 <div class="form-text">
-                                    <i class="bi bi-info-circle me-1"></i>Шаблон сообщения для тэгания дежурного.</br>
-                                    Используйте <code>{duty_mention}</code> для вставки упоминания текущего дежурного.</br>
-                                    Используйте <code>{next_duty_mention}</code> для вставки упоминания следующего дежурного.</br>
+                                    <i class="bi bi-info-circle me-1"></i>Шаблон сообщения для тэгания дежурного.<br>
+                                    Используйте <code>{duty_mention}</code> для вставки упоминания текущего дежурного.<br>
+                                    Используйте <code>{next_duty_mention}</code> для вставки упоминания следующего дежурного.<br>
                                     По умолчанию: <code>{duty_mention}</code>
                                 </div>
                             </div>
@@ -465,7 +342,7 @@
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
-                        <button type="button" class="btn btn-success" id="saveTagSettingBtn" onclick="saveTagSetting()">
+                        <button type="button" class="btn btn-primary" id="saveTagSettingBtn" onclick="saveTagSetting()">
                             <i class="bi bi-check-circle me-1"></i>Сохранить
                         </button>
                     </div>
@@ -474,7 +351,7 @@
         </div>
 
         <!-- Modal для отключения до даты -->
-        <div class="modal fade" id="disableUntilDateModal" data-bs-backdrop="static" data-bs-keyboard="false"
+        <div class="modal fade duty-settings-modal" id="disableUntilDateModal" data-bs-backdrop="static" data-bs-keyboard="false"
             tabindex="-1" aria-labelledby="disableUntilDateModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
@@ -482,11 +359,11 @@
                         <h5 class="modal-title" id="disableUntilDateModalLabel">
                             <i class="bi bi-calendar-x me-2"></i>Отключить до даты
                         </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button>
                     </div>
                     <div class="modal-body">
                         <div class="mb-3">
-                            <label for="returnDate" class="form-label">
+                            <p class="duty-disable-person" id="disablePersonName"></p><label for="returnDate" class="form-label">
                                 <i class="bi bi-calendar3 me-1"></i>Дата возврата
                             </label>
                             <input id="returnDate" class="form-control" type="date" required />
@@ -616,10 +493,12 @@
                 if (modal) {
                     modal.addEventListener('show.bs.modal', event => {
                         relatedTarget = event.relatedTarget;
+                        relatedTarget.closest('[popover]')?.hidePopover();
                         const username = relatedTarget.getAttribute('data-bs-username');
                         const modalTitle = modal.querySelector('.modal-title');
                         if (modalTitle && username) {
-                            modalTitle.innerHTML = `<i class="bi bi-calendar-x me-2"></i>Отключить до даты: ${username}`;
+                            modalTitle.textContent = 'Отключить до даты';
+                            document.getElementById('disablePersonName').textContent = username;
                         }
                         // Сбрасываем дату
                         const dateInput = document.getElementById('returnDate');
@@ -1187,3 +1066,7 @@
                 color: #ffffff !important;
             }
         </style>
+
+<link rel="stylesheet" href="/css/duty-settings.css">
+
+<script src="/js/duty-settings-ui.js"></script>

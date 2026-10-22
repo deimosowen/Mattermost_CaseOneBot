@@ -5,6 +5,8 @@ const ical = require('ical');
 const axios = require('axios');
 const logger = require('../../logger');
 
+const CALDAV_BASE_URL = 'https://caldav.yandex.ru';
+
 class YandexApi {
     constructor(username, password) {
         if (!username || !password) {
@@ -32,8 +34,7 @@ class YandexApi {
                 },
             });
         } catch (error) {
-            logger.error(error);
-            throw new Error('Не удалось инициализировать DAV клиент.');
+            throw new Error('Не удалось инициализировать DAV клиент.', { cause: error });
         }
     }
 
@@ -44,7 +45,7 @@ class YandexApi {
      */
     async fetchEventDirectly(eventUrl) {
         try {
-            const response = await axios.get(`https://caldav.yandex.ru${eventUrl}`, {
+            const response = await axios.get(YandexApi.normalizeEventUrl(eventUrl), {
                 auth: {
                     username: this.username,
                     password: this.password,
@@ -65,9 +66,16 @@ class YandexApi {
                 throw new Error('Событие не содержит данных.');
             }
         } catch (error) {
-            logger.error(`Ошибка загрузки события по URL ${eventUrl}:`, error);
-            throw new Error(`Не удалось загрузить событие по URL ${eventUrl}.`);
+            throw new Error('Не удалось загрузить событие.', { cause: error });
         }
+    }
+
+    static normalizeEventUrl(eventUrl) {
+        if (!eventUrl) {
+            throw new Error('URL события не указан.');
+        }
+
+        return new URL(eventUrl, CALDAV_BASE_URL).toString();
     }
 
     _handleSingleEvent(event) {
@@ -145,12 +153,14 @@ class YandexApi {
                 throw new Error('Календари не найдены.');
             }
 
-            const events = await this.client.calendarQuery({
-                url: calendars[0].url,
-                props: [
-                    { name: 'getetag', namespace: DAVNamespace.DAV },
-                    { name: 'calendar-data', namespace: DAVNamespace.CALDAV },
-                ],
+            const events = [];
+            for (const calendar of calendars) {
+                events.push(...await this.client.calendarQuery({
+                url: calendar.url,
+                props: {
+                    'd:getetag': {},
+                    'c:calendar-data': {},
+                },
                 filters: [
                     {
                         'comp-filter': {
@@ -168,7 +178,8 @@ class YandexApi {
                     },
                 ],
                 depth: '1',
-            });
+                }));
+            }
 
             const parsedEvents = [];
             for (const event of events) {
@@ -176,14 +187,14 @@ class YandexApi {
                     const eventData = await this.fetchEventDirectly(event.href);
                     parsedEvents.push(eventData);
                 } catch (error) {
-                    logger.warn(`Не удалось загрузить событие ${event.href}:`, error);
+                    logger.warn('calendar.event.failed', require('./diagnostics')(error));
                 }
             }
 
             return parsedEvents;
         } catch (error) {
             //logger.error(error);
-            throw new Error('Не удалось получить события.');
+            throw new Error('Не удалось получить события.', { cause: error });
         }
     }
 

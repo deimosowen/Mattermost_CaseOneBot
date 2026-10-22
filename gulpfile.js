@@ -1,29 +1,67 @@
 const gulp = require('gulp');
 const bump = require('gulp-bump');
+const fs = require('fs');
+const path = require('path');
 
-gulp.task('bump-version', function () {
-    return gulp.src('./package.json')
-        .pipe(bump({ type: 'minor' }))
-        .pipe(gulp.dest('./'));
+// Очистка dist перед сборкой
+gulp.task('clean', function (done) {
+    const distDir = path.join(__dirname, 'dist');
+    if (fs.existsSync(distDir)) {
+        fs.rmSync(distDir, { recursive: true, force: true });
+    }
+    done();
 });
 
-gulp.task('build', function () {
+// Копирование файлов с правильными исключениями
+gulp.task('copy', function () {
     return gulp.src([
         '**',
         '!.git/**',
         '!node_modules/**',
         '!dist/**',
+        '!__tests__/**',
         '!tests/**',
         '!logs/**',
         '!.github/**',
-        '!db/**/*.db',
+        '!.cursor/**',
+        '!**/*.db',
+        '!**/*.db-wal',
+        '!**/*.db-shm',
+        '!**/*.db-journal',
         '!jira/proxy/node_modules/**',
         '!credentials**',
         '!gulpfile.js',
         '!.env',
-        '!**/.gitignore'
+        '!**/.env*',
+        '!**/.gitignore',
     ], { dot: true })
         .pipe(gulp.dest('dist'));
 });
 
-gulp.task('release', gulp.series('bump-version', 'build'));
+gulp.task('verify-runtime', function (done) {
+    try {
+        require('./scripts/check-runtime-files')(path.join(__dirname, 'dist'));
+        done();
+    } catch (error) { done(error); }
+});
+gulp.task('build', gulp.series('clean', 'copy', 'verify-runtime'));
+
+gulp.task('bump-patch', function () {
+    return gulp.src('./package.json')
+        .pipe(bump({ type: 'patch' }))
+        .pipe(gulp.dest('./'));
+});
+
+gulp.task('bump-minor', function () {
+    return gulp.src('./package.json')
+        .pipe(bump({ type: 'minor' }))
+        .pipe(gulp.dest('./'));
+});
+
+gulp.task('bump-major', function () {
+    return gulp.src('./package.json')
+        .pipe(bump({ type: 'major' }))
+        .pipe(gulp.dest('./'));
+});
+
+gulp.task('release', gulp.series('bump-minor', 'build'));

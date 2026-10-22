@@ -6,9 +6,8 @@ const logger = require('./logger');
 
 const { initializeMattermost } = require('./mattermost');
 const { initializeServer, shutdownServer } = require('./server');
-const CalendarManager = require('./services/yandexService/calendar');
-const ReviewManager = require('./services/reviewService');
 const RedisService = require('./services/redisService');
+const flakyTest = require('./services/flakyTest');
 const runMigrations = require('./db/migrations');
 
 const CronManager = require('./cron/cronManager');
@@ -55,6 +54,7 @@ async function shutdown(exitCode = 0) {
     try {
         // Параллельно глушим внешние компоненты
         await Promise.allSettled([
+            require('./services/mergeBot').stop(),
             maybeAwait(CronManager.stopAll()),
             maybeAwait(shutdownServer && shutdownServer()),
             maybeAwait(RedisService.shutdown()),
@@ -98,6 +98,8 @@ async function main() {
     logger.info('Инициализация Redis…');
     RedisService.init();
 
+    flakyTest.register();
+
     // Mattermost
     logger.info('Инициализация Mattermost…');
     initializeMattermost();
@@ -105,7 +107,7 @@ async function main() {
 
     // Cron-задачи из БД
     logger.info('Загрузка cron-задач…');
-    maybeAwait(CronManager.startAll());
+    await maybeAwait(CronManager.startAll());
     logger.info('Cron-задачи загружены.');
 
     // HTTP/WS-сервер
@@ -113,9 +115,7 @@ async function main() {
     await maybeAwait(initializeServer());
     logger.info('Сервер инициализирован.');
 
-    // Сервисы домена
-    CalendarManager.init();
-    ReviewManager.init();
+    await require('./services/mergeBot').start();
 
     logger.info('Бот успешно запущен.');
 }

@@ -7,6 +7,7 @@ const logger = require('../../logger');
 // Сериализация пользователя в сессию
 // Сохраняем основные данные пользователя для быстрого доступа
 passport.serializeUser((user, done) => {
+    if (!user?.mattermostUserId) return done(new Error('Не удалось подтвердить аккаунт Mattermost. Войдите заново.'));
     // Сохраняем только необходимые данные для десериализации
     done(null, {
         id: user.id,
@@ -20,6 +21,7 @@ passport.serializeUser((user, done) => {
 
 // Десериализация пользователя из сессии
 passport.deserializeUser((userData, done) => {
+    if (!userData?.mattermostUserId) return done(null, false);
     // userData уже содержит все необходимые данные из сериализации
     done(null, userData);
 });
@@ -62,7 +64,11 @@ passport.use(new YandexStrategy({
             }
         } catch (error) {
             logger.warn(`Error searching Mattermost user by email ${userEmail}:`, error.message);
-            // Не блокируем авторизацию, если не удалось найти пользователя в Mattermost
+            return done(new Error('Не удалось проверить аккаунт Mattermost. Попробуйте войти позже.'), null);
+        }
+
+        if (!mattermostUserId) {
+            return done(new Error('Аккаунт Mattermost не найден. Проверьте, что email в Яндексе совпадает с email в Mattermost.'), null);
         }
 
         // profile содержит информацию о пользователе из Яндекса

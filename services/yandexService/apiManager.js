@@ -15,14 +15,17 @@ class YandexApiManager {
     async getApiInstance(userId) {
         const cacheKey = this.getCacheKey(userId);
 
-        // Если инстанс уже есть в кэше, возвращаем его
+        const tokens = await YandexService.getUserTokens(userId);
+        if (!tokens.login) throw Object.assign(new Error('Calendar login missing'), {code:'CALENDAR_LOGIN_MISSING'});
+        if (!tokens.access_token) throw Object.assign(new Error('Calendar token missing'), {code:'CALENDAR_TOKEN_MISSING'});
+        // Reuse only a client for the currently saved credentials.
         if (CacheService.has(cacheKey)) {
-            return CacheService.get(cacheKey);
+            const cached = CacheService.get(cacheKey);
+            if (cached.username === tokens.login && cached.password === tokens.access_token) return cached;
+            CacheService.delete(cacheKey);
         }
 
         // Получаем токены пользователя
-        const tokens = await YandexService.getUserTokens(userId);
-
         // Создаём новый инстанс API и сохраняем в кэш
         const apiInstance = new YandexApi(tokens.login, tokens.access_token);
         await apiInstance.init();

@@ -1,0 +1,119 @@
+<% layout('layout') -%>
+<% block('title', 'Моя работа'); -%>
+<%
+const byKey = key => workspaceMenu.find(page => page.key === key);
+const titles = { review: 'Отправить на ревью', duty_list: 'Дежурства', feature_ready: 'Готовность фич', patch_message: 'Подготовить патч', jira_worklog: 'Учёт времени', worklog_reports: 'Проверка таймлогов', reminders: 'Напоминания', message_forwarding: 'Пересылки', teamcity: 'Сборки TeamCity', calendar_settings: 'Календарь', invite: 'Приглашения', profile: 'Мой профиль', commands: 'Команды бота' };
+const descriptions = { review: 'Задача, ревьювер и канал — в одном месте', duty_list: 'Кто на смене и что дальше по расписанию', feature_ready: 'Подготовить фичу к следующему релизу', patch_message: 'Собрать информацию и опубликовать патч', jira_worklog: 'Записать время по событиям календаря', worklog_reports: 'Проверить заполнение времени команды', reminders: 'Сообщения, которые приходят вовремя', message_forwarding: 'Настроить маршруты между каналами', teamcity: 'Уведомления о результатах сборок', calendar_settings: 'Подключение календаря и уведомления', invite: 'Добавить участников в нужные каналы', profile: 'Личные настройки и предпочтения', commands: 'Синтаксис, примеры и подсказки' };
+const allPages = [...workspaceMenu, ...workspaceAdminMenu];
+const selectedKeys = typeof shortcuts !== 'undefined' && Array.isArray(shortcuts) ? shortcuts : ['review', 'duty_list', 'feature_ready'];
+const primary = selectedKeys.map(key => allPages.find(page => page.key === key)).filter(Boolean);
+const processKeys = ['review','duty_list','feature_ready','patch_message','jira_worklog','worklog_reports'];
+const personalKeys = ['profile','commands'];
+const blockOptions = [{ key: 'shortcuts', title: 'Быстрые переходы' }, ...(byKey('review') ? [{ key: 'reviews', title: 'Мои ревью' }] : []), ...(byKey('duty_list') ? [{ key: 'duties', title: 'Ближайшее дежурство' }] : [])];
+const visibleBlocks = (typeof homeBlocks !== 'undefined' && Array.isArray(homeBlocks) ? homeBlocks : ['shortcuts', 'reviews', 'duties']).filter(key => blockOptions.some(block => block.key === key));
+const groupFor = key => processKeys.includes(key) ? 'process' : personalKeys.includes(key) ? 'personal' : 'automation';
+%>
+<div class="workspace-home workspace-home-focused">
+    <div class="workspace-heading">
+        <div><h1>Моя работа</h1><p class="workspace-lead">Ваши инструменты и задачи на сегодня.</p></div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#homeBlockSettings"><i class="bi bi-sliders me-2" aria-hidden="true"></i>Настроить главную</button>
+    </div>
+    <% if (user.isEnabled === false) { %><div class="alert alert-warning" role="status">Доступ к инструментам отключён. Обратитесь к администратору.</div>
+    <% } else if (!workspaceMenu.length && !workspaceAdminMenu.length) { %><div class="workspace-panel p-4" role="status"><h2 class="h5">Пока нет доступных разделов</h2><p class="mb-0 text-body-secondary">Вы вошли в систему. Для настройки доступа обратитесь к администратору.</p></div><% } %>
+    <% if (typeof preferencesUnavailable !== 'undefined' && preferencesUnavailable) { %><p class="text-warning small" role="status">Часть настроек главной недоступна. Для неё показаны стандартные значения.</p><% } %>
+    <% if (!visibleBlocks.length) { %><p class="workspace-panel p-4">Все блоки скрыты. Добавьте нужные через «Настроить главную».</p><% } %>
+    <% visibleBlocks.forEach(blockKey => { %>
+    <% if (blockKey === 'shortcuts') { %>
+    <% if (allPages.length) { %>
+    <div class="workspace-section-heading"><h2>Быстрые переходы</h2><button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#shortcutSettings"><i class="bi bi-sliders me-2" aria-hidden="true"></i>Настроить</button></div>
+
+    <% if (!primary.length) { %><p class="workspace-section-description">Выберите нужные разделы в настройках быстрых переходов.</p><% } %>
+    <% } %>
+    <% if (primary.length) { %>
+    <div class="workspace-shortcuts">
+        <% primary.forEach((page, index) => { %>
+        <a class="workspace-shortcut" href="<%= page.url %>">
+            <div class="workspace-shortcut-top"><span class="workspace-shortcut-icon"><i class="bi <%= page.icon %>" aria-hidden="true"></i></span><i class="bi bi-arrow-up-right" aria-hidden="true"></i></div>
+            <strong><%= titles[page.key] || page.title %></strong><p><%= descriptions[page.key] || page.description %></p>
+        </a>
+        <% }); %>
+    </div>
+    <% } %>
+    <% } %>
+    <% if (blockKey === 'reviews') { %>
+    <section class="workspace-my-reviews workspace-panel" id="myReviews" data-my-reviews>
+        <div class="workspace-section-heading"><div><h2>Мои ревью</h2><p class="workspace-section-description">Назначенные вам и отправленные вами задачи, отслеживаемые ботом.</p></div><button type="button" class="btn btn-outline-secondary btn-sm" data-review-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить</button></div>
+        <div class="workspace-review-toolbar"><div class="workspace-filters" role="group" aria-label="Мои ревью">
+            <button type="button" class="is-active" data-review-tab="assigned" aria-pressed="true">Мне на ревью <span data-review-count="assigned">—</span></button>
+            <button type="button" data-review-tab="submitted" aria-pressed="false">Мои отправленные <span data-review-count="submitted">—</span></button>
+        </div>
+        <label class="workspace-tool-search" data-review-search-control hidden><i class="bi bi-search" aria-hidden="true"></i><input type="search" data-review-search placeholder="Задача или канал" aria-label="Поиск в моих ревью"></label></div>
+        <div data-review-status role="status" aria-live="polite">Загружаем ваши задачи…</div>
+        <div data-review-list></div>
+        <p class="workspace-section-description mt-3 mb-0" data-review-updated></p>
+        <noscript><p>Для загрузки личных ревью включите JavaScript. <a href="/review">Открыть раздел ревью</a></p></noscript>
+    </section>
+    <% } %>
+    <% if (blockKey === 'duties') { %>
+    <section class="workspace-my-reviews workspace-panel" data-my-duties>
+        <div class="workspace-section-heading"><div><h2>Ближайшее дежурство</h2><p class="workspace-section-description">Ваши команды и ближайшая смена по текущей очереди.</p></div><button type="button" class="btn btn-outline-secondary btn-sm" data-duty-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить</button></div>
+        <p class="workspace-section-description" data-duty-status role="status">Загружаем дежурства…</p><div data-duty-list></div>
+        <p class="workspace-section-description">Даты ориентировочные: отпуска и ручные изменения очереди могут сдвинуть смену. Время указано в вашем часовом поясе.</p>
+        <a class="workspace-text-link mt-3" href="/duty/list">Открыть расписание <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </section>
+    <% } %>
+    <% }); %>
+    <% if (workspaceMenu.length) { %>
+    <details class="workspace-home-catalog" <%- !primary.length && !byKey('review') ? 'open' : '' %>>
+        <summary><span><i class="bi bi-grid me-2" aria-hidden="true"></i>Все инструменты</span><span class="workspace-catalog-count"><%= workspaceMenu.length %> разделов <i class="bi bi-chevron-down ms-2" aria-hidden="true"></i></span></summary>
+        <section class="workspace-directory" aria-labelledby="toolsHeading">
+            <h2 class="visually-hidden" id="toolsHeading">Все инструменты</h2>
+            <% if (workspaceMenu.length) { %>
+            <div class="workspace-directory-toolbar" data-tool-controls hidden>
+                <div class="workspace-filters" role="group" aria-label="Категория инструментов">
+                    <button type="button" class="is-active" data-tool-filter="all" aria-pressed="true">Все</button>
+                    <button type="button" data-tool-filter="process" aria-pressed="false">Процессы</button>
+                    <button type="button" data-tool-filter="automation" aria-pressed="false">Автоматизации</button>
+                    <button type="button" data-tool-filter="personal" aria-pressed="false">Личное</button>
+                </div>
+                <label class="workspace-tool-search"><i class="bi bi-search" aria-hidden="true"></i><input type="search" data-tool-search placeholder="Найти инструмент" aria-label="Найти доступный инструмент"></label>
+            </div>
+            <div class="workspace-directory-list">
+                <% workspaceMenu.forEach(page => { %>
+                <a class="workspace-directory-item" data-tool-item data-tool-category="<%= groupFor(page.key) %>" href="<%= page.url %>">
+                    <span class="workspace-directory-icon"><i class="bi <%= page.icon %>" aria-hidden="true"></i></span>
+                    <span><strong><%= titles[page.key] || page.title %></strong><small><%= descriptions[page.key] || page.description %></small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+                <% }); %>
+            </div>
+            <p class="workspace-search-empty" data-tool-empty hidden role="status">Ничего не найдено. Попробуйте другое название или категорию.</p>
+            <% } %>
+        </section>
+
+    </details>
+    <% } %>
+</div>
+<% if (allPages.length) { %>
+<div class="modal fade" id="shortcutSettings" tabindex="-1" aria-labelledby="shortcutSettingsTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <form data-shortcut-form>
+            <div class="modal-header"><h2 class="modal-title fs-5" id="shortcutSettingsTitle">Настроить главную</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button></div>
+            <div class="modal-body"><p class="text-body-secondary">Выберите до шести быстрых переходов. Номер задаёт порядок на главной. Настройки сохраняются для вашего аккаунта.</p>
+                <input type="hidden" name="csrf" value="<%= typeof dashboardCsrf !== 'undefined' ? dashboardCsrf : '' %>">
+                <% for (let index = 0; index < 6; index++) { %><div class="mb-3"><label class="form-label" for="shortcut<%= index %>">Переход <%= index + 1 %></label><select class="form-select" name="shortcut" id="shortcut<%= index %>"><option value="">Не показывать</option><% allPages.forEach(page => { %><option value="<%= page.key %>" <%= primary[index]?.key === page.key ? 'selected' : '' %>><%= titles[page.key] || page.title %></option><% }); %></select></div><% } %>
+                <p data-shortcut-status role="status" aria-live="polite" class="mb-0"></p>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-shortcut-defaults>Стандартные</button><button type="submit" class="btn btn-primary">Сохранить</button></div>
+        </form>
+    </div></div>
+</div>
+<% } %>
+
+<div class="modal fade" id="homeBlockSettings" tabindex="-1" aria-labelledby="homeBlockSettingsTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+<form data-home-block-form><div class="modal-header"><h2 class="modal-title fs-5" id="homeBlockSettingsTitle">Блоки главной</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Закрыть"></button></div>
+<div class="modal-body"><p class="text-body-secondary">Выберите блоки в нужном порядке. Пустая позиция скрывает блок. Настройки сохраняются для вашего аккаунта.</p>
+<input type="hidden" name="csrf" value="<%= typeof dashboardCsrf !== 'undefined' ? dashboardCsrf : '' %>">
+<% blockOptions.forEach((_, index) => { %><div class="mb-3"><label class="form-label" for="homeBlock<%= index %>">Позиция <%= index + 1 %></label><select class="form-select" id="homeBlock<%= index %>" name="block"><option value="">Не показывать</option><% blockOptions.forEach(option => { %><option value="<%= option.key %>" <%= visibleBlocks[index] === option.key ? 'selected' : '' %>><%= option.title %></option><% }); %></select></div><% }); %>
+<p data-block-status role="status" aria-live="polite" class="mb-0"></p></div>
+<div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-block-defaults>Стандартные</button><button class="btn btn-primary" type="submit">Сохранить</button></div></form></div></div></div>
