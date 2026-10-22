@@ -21,6 +21,7 @@ app.get('/health', authMiddleware, async (req, res) => {
 });
 
 app.use('/tasks', authMiddleware, tasksRoutes);
+app.use('/proxy/jira', authMiddleware, require('./routes/jiraRest'));
 app.use('/proxy', proxyRoutes);
 
 module.exports = app;

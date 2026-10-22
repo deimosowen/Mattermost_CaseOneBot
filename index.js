@@ -54,6 +54,7 @@ async function shutdown(exitCode = 0) {
     try {
         // Параллельно глушим внешние компоненты
         await Promise.allSettled([
+            require('./services/mergeBot').stop(),
             maybeAwait(CronManager.stopAll()),
             maybeAwait(shutdownServer && shutdownServer()),
             maybeAwait(RedisService.shutdown()),
@@ -113,6 +114,8 @@ async function main() {
     logger.info('Инициализация сервера…');
     await maybeAwait(initializeServer());
     logger.info('Сервер инициализирован.');
+
+    await require('./services/mergeBot').start();
 
     logger.info('Бот успешно запущен.');
 }

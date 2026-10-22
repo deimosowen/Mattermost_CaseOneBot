@@ -1,4 +1,5 @@
 const userMenuItems = [
+    { key: 'merge_bot', title: 'Автомердж', description: 'Отслеживание MR и правил автоматического влития', url: '/merge-bot', icon: 'bi-git', color: 'primary', section: 'main' },
     {
         key: 'duty_list',
         title: 'Список дежурств',
@@ -187,6 +188,7 @@ function getVisibleMenuItems(section, allowedMenuKeys = [], { isAdmin = false } 
 
 function getMenuKeyForPath(path) {
     if (!path || path === '/') return null;
+    if (path === '/merge-bot' || path.startsWith('/merge-bot/')) return 'merge_bot';
 
     if (path === '/review/settings' || path.startsWith('/review/settings/')) {
         return 'review_settings';

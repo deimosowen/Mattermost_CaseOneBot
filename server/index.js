@@ -135,6 +135,7 @@ function buildApp() {
 
     // Защищенные маршруты
     app.use('/', homeController);
+    app.use('/merge-bot', require('./controllers/mergeBotController'));
     app.use('/calendar', calendarController);
     app.use('/duty', dutyController);
     app.use('/invite', inviteController);

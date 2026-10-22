@@ -3,8 +3,10 @@ const path = require('path');
 
 const isProduction = process.env.NODE_ENV === 'production';
 const logLevel = isProduction ? 'info' : 'debug';
+const mergeBotLogLevel = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'off'].includes(process.env.MERGE_BOT_LOG_LEVEL)
+    ? process.env.MERGE_BOT_LOG_LEVEL : 'info';
 
-const MODULES = ['calendar', 'conflict', 'feature', 'gitlab', 'review'];
+const MODULES = ['calendar', 'conflict', 'feature', 'gitlab', 'review', 'mergeBot'];
 
 const appenders = {
     console: {
@@ -35,7 +37,7 @@ for (const mod of MODULES) {
         filename: `${mod}.log`,
         pattern: '%d{yyyy-MM-dd hh:mm:ss} %p: %m',
     };
-    categories[`module.${mod}`] = { appenders: [key], level: logLevel };
+    categories[`module.${mod}`] = { appenders: [key], level: mod === 'mergeBot' ? mergeBotLogLevel : logLevel };
 }
 
 log4js.configure({ appenders, categories });
@@ -61,6 +63,7 @@ function createChildLogger(component) {
     const child = {};
     for (const level of ['error', 'warn', 'info', 'debug', 'trace', 'fatal']) {
         child[level] = (msg, ...args) => {
+            if (component === 'mergeBot' && !modLogger.isLevelEnabled(level)) return;
             const prefixed = `[${component}] ${msg}`;
             mainLogger[level](prefixed, ...args);
             modLogger[level](prefixed, ...args);
