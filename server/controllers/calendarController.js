@@ -41,8 +41,8 @@ router.post('/auth', async (req, res) => {
         await yandexService.createAuthUser(user_id, tokens);
         return res.status(200).send('OK');
     } catch (error) {
-        logger.error(error);
-        return res.status(500).send('Internal server error');
+        logger.child('calendar').error('calendar.auth.failed', {userId:req.body.user_id, ...require('../../services/yandexService/diagnostics')(error)});
+        return res.status(error.publicMessage ? 422 : 500).json({ error: error.publicMessage || 'Не удалось подключить Яндекс Календарь. Повторите попытку.' });
     }
 });
 

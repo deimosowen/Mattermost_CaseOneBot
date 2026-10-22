@@ -7,6 +7,7 @@ const CacheService = require('../cacheService');
 const YandexService = require('./index');
 const YandexApiManager = require('./apiManager');
 const logger = require('../../logger').child('calendar');
+const diagnostics = require('./diagnostics');
 
 class CalendarManager {
     constructor() {
@@ -36,14 +37,15 @@ class CalendarManager {
         const TIMEOUT_MS = 15000;
 
         const withTimeout = (promise, ms) => {
-            const timer = setTimeout(() => {}, ms);
-            return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))])
+            let timer;
+            return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('timeout'), {code:'CALENDAR_TIMEOUT'})), ms); })])
                 .finally(() => clearTimeout(timer));
         };
 
         for (let i = 0; i < enabled.length; i += CONCURRENCY) {
             const batch = enabled.slice(i, i + CONCURRENCY);
-            await Promise.allSettled(batch.map(user => withTimeout(this.notifyUser(user), TIMEOUT_MS)));
+            const results = await Promise.allSettled(batch.map(user => withTimeout(this.notifyUser(user), TIMEOUT_MS)));
+            results.forEach((result, index) => { if (result.status === 'rejected') logger.error('calendar.poll.failed', { userId: batch[index].user_id, code: result.reason?.code === 'CALENDAR_TIMEOUT' ? 'CALENDAR_TIMEOUT' : 'CALENDAR_ERROR' }); });
         }
     }
 
@@ -62,6 +64,7 @@ class CalendarManager {
      * @param {Object} user 
      */
     async listAndNotifyEvents(user) {
+        let stage = 'mattermost_user';
         try {
             const mattermostUser = await this.getUserFromCache(user.user_id);
             if (mattermostUser.delete_at > 0) {
@@ -73,6 +76,7 @@ class CalendarManager {
                 ? mattermostUser.timezone.automaticTimezone
                 : mattermostUser.timezone.manualTimezone;
 
+            stage = 'caldav_connect';
             const api = await YandexApiManager.getApiInstance(user.user_id);
 
             const now = moment().utc();
@@ -80,15 +84,18 @@ class CalendarManager {
             const formattedStartTime = now.clone().format('YYYYMMDDTHHmmss[Z]');
             const formattedEndTime = now.clone().add(user.notification_interval, 'minutes').format('YYYYMMDDTHHmmss[Z]');
 
+            stage = 'caldav_events';
             const events = await api.listEvents(formattedStartTime, formattedEndTime);
 
+            logger.debug('calendar.events.loaded', { userId: user.user_id, count: events.length, intervalMinutes: user.notification_interval });
             if (events.length === 0) return;
 
             for (const event of events) {
+                stage = 'notification';
                 await this.processEvent(user, event, now, timezone);
             }
         } catch (error) {
-            //logger.error(error);
+            logger.error('calendar.user.failed', { userId: user.user_id, stage, ...diagnostics(error) });
         }
     }
 
@@ -105,7 +112,12 @@ class CalendarManager {
 
         if (eventTime.isAfter(now) && !(await checkIfEventWasNotified(user.user_id, event.id))) {
             const message = this.createEventMessage(event, timezone);
-            await postMessage(user.channel_id, message);
+            if (!message) throw new Error('Empty calendar notification');
+            const sent = await postMessage(user.channel_id, message);
+            if (!sent?.id) {
+                logger.error('calendar.delivery.failed', {userId:user.user_id});
+                return;
+            }
             await markEventAsNotified(user.user_id, event);
         }
         /*  if (user.mattermost_token && eventStartTime.isSameOrBefore(now) && !(await checkIfStatusWasSet(user.user_id, event.id))) {
