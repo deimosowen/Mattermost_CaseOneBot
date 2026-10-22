@@ -25,18 +25,26 @@ gulp.task('copy', function () {
         '!.github/**',
         '!.cursor/**',
         '!**/*.db',
+        '!**/*.db-wal',
+        '!**/*.db-shm',
+        '!**/*.db-journal',
         '!jira/proxy/node_modules/**',
         '!credentials**',
         '!gulpfile.js',
         '!.env',
+        '!**/.env*',
         '!**/.gitignore',
-        '!package-lock.json',
-        '!**/package-lock.json',
     ], { dot: true })
         .pipe(gulp.dest('dist'));
 });
 
-gulp.task('build', gulp.series('clean', 'copy'));
+gulp.task('verify-runtime', function (done) {
+    try {
+        require('./scripts/check-runtime-files')(path.join(__dirname, 'dist'));
+        done();
+    } catch (error) { done(error); }
+});
+gulp.task('build', gulp.series('clean', 'copy', 'verify-runtime'));
 
 gulp.task('bump-patch', function () {
     return gulp.src('./package.json')

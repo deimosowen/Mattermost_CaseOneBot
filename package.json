@@ -5,8 +5,9 @@
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
+    "preview-ui": "node scripts/preview-workspace.js",
     "start-bot": "node index.js",
-    "start-jira-proxy": "node jira/proxy/index.js",
+    "start-jira-proxy": "cd jira/proxy && node server.js",
     "dev": "nodemon index.js",
     "build": "gulp build",
     "release": "gulp release",
