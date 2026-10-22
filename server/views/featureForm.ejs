@@ -1,13 +1,13 @@
 <% layout('layout') -%>
 <% block('title', 'Feature is ready' ); -%>
 
-<div class="container my-5">
+<div class="container my-5 feature-page">
     <div class="row">
         <div class="col-12 col-lg-10 mx-auto">
             <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 class="mb-0">
-                    <i class="bi bi-check-circle me-2"></i>Feature is ready
-                </h2>
+                <div class="workspace-page-title"><h1 class="mb-0">
+                    Feature is ready
+                </h1><% if (typeof workspaceDesign !== 'undefined' && workspaceDesign === 'workspace') { %><p class="workspace-page-description">Выберите задачу, проверьте merge requests и сообщите о готовности фичи.</p><% } %></div>
                 <a href="/" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-arrow-left me-1"></i>Назад
                 </a>
@@ -16,70 +16,55 @@
             <% if (status === 'success') { %>
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     <i class="bi bi-check-circle me-2"></i><strong>Данные успешно отправлены!</strong>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             <% } else if (status === 'error') { %>
                 <div class="alert alert-danger alert-dismissible fade show" role="alert">
                     <i class="bi bi-exclamation-triangle me-2"></i><strong>Произошла ошибка при отправке данных.</strong>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
                 </div>
             <% } %>
 
-            <div class="card shadow-sm">
-                <div class="card-header">
-                    <h5 class="mb-0">
-                        <i class="bi bi-file-earmark-text me-2"></i>Информация о задаче
-                    </h5>
-                </div>
-                <div class="card-body">
-                    <form action="/feature/ready" method="post" id="featureForm">
-                        <div class="mb-3">
+<form action="/feature/ready" method="post" id="featureForm" class="feature-form-grid">
+<section class="card feature-task"><div class="card-body"><h2 class="feature-section-title"><span>1</span> Задача Jira</h2><p class="feature-section-hint">Найдите задачу по ключу. Название и доступные ссылки заполнятся автоматически.</p><div class="feature-task-fields"><div class="mb-3">
                             <label for="taskId" class="form-label">
                                 <i class="bi bi-ticket-perforated me-1"></i>Задача
                             </label>
                             <input type="text" class="form-control" id="taskId" name="taskId" 
                                 placeholder="CASEM-XXXXX" required>
-                        </div>
-
-                        <div class="mb-3">
+                        </div><div class="mb-3">
                             <label for="taskName" class="form-label">
                                 <i class="bi bi-card-heading me-1"></i>Название задачи
                             </label>
                             <input type="text" class="form-control" id="taskName" name="taskName"
-                                placeholder="Название задачи" required readonly>
-                        </div>
-
-                        <div class="mb-3">
+                                placeholder="Заполнится после выбора задачи" required readonly>
+                        </div></div></div></section>
+<section class="card feature-requests"><div class="card-body"><h2 class="feature-section-title"><span>2</span> Merge requests</h2><p class="feature-section-hint">Проверьте ссылки для нужных компонентов. Пустые поля можно оставить незаполненными.</p><div class="mb-3">
                             <label for="backPullRequestUrl" class="form-label">
-                                <i class="bi bi-link-45deg me-1"></i>Ссылка на Back Merge Request
+                                <i class="bi bi-link-45deg me-1"></i>Backend
                             </label>
                             <input type="text" class="form-control" id="backPullRequestUrl"
                                 name="backPullRequestUrl"
                                 placeholder="https://gitlab.pravo.tech/caseone/CasePro/-/merge_requests/12345">
                             <div id="backPullRequestUrl-labels" class="mt-2"></div>
-                        </div>
-
-                        <div class="mb-3">
+                        </div><div class="mb-3">
                             <label for="frontPullRequestUrl" class="form-label">
-                                <i class="bi bi-link-45deg me-1"></i>Ссылка на Front Merge Request
+                                <i class="bi bi-link-45deg me-1"></i>Frontend
                             </label>
                             <input type="text" class="form-control" id="frontPullRequestUrl"
                                 name="frontPullRequestUrl"
                                 placeholder="https://gitlab.pravo.tech/caseone/CasePro.Frontend/-/merge_requests/12345">
                             <div id="frontPullRequestUrl-labels" class="mt-2"></div>
-                        </div>
-
-                        <div class="mb-3">
+                        </div><div class="mb-3">
                             <label for="aqaPullRequestUrl" class="form-label">
-                                <i class="bi bi-link-45deg me-1"></i>Ссылка на AQA Merge Request
+                                <i class="bi bi-link-45deg me-1"></i>Автотесты · AQA
                             </label>
                             <input type="text" class="form-control" id="aqaPullRequestUrl"
                                 name="aqaPullRequestUrl"
                                 placeholder="https://gitlab.pravo.tech/qa/CasePro.Autotest/-/merge_requests/12345">
                             <div id="aqaPullRequestUrl-labels" class="mt-2"></div>
-                        </div>
-
-                        <div class="mb-3">
+                        </div></div></section>
+<section class="card feature-context"><div class="card-body"><h2 class="feature-section-title"><span>3</span> Дополнительно</h2><p class="feature-section-hint">Укажите задачи на влитие и комментарий, если они нужны.</p><div class="mb-3">
                             <label for="mergeTaskId" class="form-label">
                                 <i class="bi bi-list-task me-1"></i>Задачи на влитие
                             </label>
@@ -88,28 +73,15 @@
                             <div class="form-text">
                                 <i class="bi bi-info-circle me-1"></i>Можно указать до 3 задач
                             </div>
-                        </div>
-
-                        <div class="mb-3">
+                        </div><div class="mb-3">
                             <label for="description" class="form-label">
                                 <i class="bi bi-chat-left-text me-1"></i>Комментарий
                             </label>
                             <textarea class="form-control" id="description" name="description"
-                                placeholder="Комментарий" rows="2"></textarea>
-                        </div>
-
-                        <div class="d-grid">
-                            <button type="submit" class="btn btn-success" id="submitButton">
-                                <i class="bi bi-send me-1"></i>Отправить
-                            </button>
-                        </div>
-                    </form>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
+                                placeholder="Что важно знать перед влитием" rows="5"></textarea>
+                        </div></div></section>
+<div class="feature-submit"><p>Проверьте задачу и ссылки перед отправкой.</p><button type="submit" class="btn btn-primary" id="submitButton"><i class="bi bi-send me-2" aria-hidden="true"></i>Отправить</button></div>
+</form></div></div></div>
         <link href="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/css/tom-select.bootstrap5.min.css"
             rel="stylesheet">
         <script src="https://cdn.jsdelivr.net/npm/tom-select@2.4.2/dist/js/tom-select.complete.min.js"></script>
@@ -438,3 +410,4 @@
                 color: #e9ecef !important;
             }
         </style>
+<link rel="stylesheet" href="/css/feature.css">

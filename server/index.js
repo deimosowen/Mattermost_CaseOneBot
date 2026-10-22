@@ -62,6 +62,7 @@ function buildApp() {
 
     // Middleware для передачи данных пользователя в шаблоны
     app.use(userDataMiddleware);
+    app.use(require('./middleware/workspace'));
 
     // Шаблоны и статика
     app.set('views', path.join(__dirname, 'views'));
@@ -135,6 +136,7 @@ function buildApp() {
 
     // Защищенные маршруты
     app.use('/', homeController);
+    app.use('/dashboard', require('./controllers/dashboardController'));
     app.use('/merge-bot', require('./controllers/mergeBotController'));
     app.use('/calendar', calendarController);
     app.use('/duty', dutyController);

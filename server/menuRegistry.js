@@ -189,6 +189,8 @@ function getVisibleMenuItems(section, allowedMenuKeys = [], { isAdmin = false } 
 function getMenuKeyForPath(path) {
     if (!path || path === '/') return null;
     if (path === '/merge-bot' || path.startsWith('/merge-bot/')) return 'merge_bot';
+    if (path.startsWith('/dashboard/reviews/') || path === '/dashboard/api/reviews') return 'review';
+    if (path === '/dashboard/api/duties') return 'duty_list';
 
     if (path === '/review/settings' || path.startsWith('/review/settings/')) {
         return 'review_settings';

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru" data-bs-theme="dark">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= blocks.title %> · CaseOneBot</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <script src="/js/workspace-theme.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css" rel="stylesheet">
+    <link rel="preload" href="/fonts/manrope/Manrope-variable.ttf" as="font" type="font/ttf" crossorigin>
+    <link href="/css/workspace.css?v=2" rel="stylesheet">
+</head>
+<body class="workspace-app">
+    <a class="workspace-skip" href="#workspaceContent">Перейти к содержимому</a>
+    <aside class="workspace-sidebar offcanvas-lg offcanvas-start" id="workspaceSidebar" tabindex="-1" aria-labelledby="workspaceBrand">
+        <div class="offcanvas-header">
+            <a class="workspace-brand" id="workspaceBrand" href="/"><span class="workspace-mark">C<span>1</span></span> CaseOneBot</a>
+            <button class="btn-close d-lg-none" type="button" data-bs-dismiss="offcanvas" data-bs-target="#workspaceSidebar" aria-label="Закрыть меню"></button>
+        </div>
+        <div class="offcanvas-body">
+            <div class="workspace-team"><i class="bi bi-grid" aria-hidden="true"></i><span>Командное пространство</span></div>
+            <nav aria-label="Основная навигация">
+                <a class="workspace-nav-link <%= workspaceHome ? 'is-active' : '' %>" href="/" <%- workspaceHome ? 'aria-current="page"' : '' %>><i class="bi bi-house" aria-hidden="true"></i>Моя работа</a>
+                <% const groups = [
+                    { title: 'Команда', keys: ['review', 'duty_list', 'feature_ready', 'patch_message', 'jira_worklog', 'worklog_reports'] },
+                    { title: 'Автоматизации', keys: ['merge_bot', 'reminders', 'message_forwarding', 'teamcity', 'calendar_settings', 'invite'] },
+                    { title: 'Личное', keys: ['profile', 'commands'] }
+                ]; const groupedKeys = groups.flatMap(group => group.keys);
+                groups.push({ title: 'Другие инструменты', keys: workspaceMenu.filter(item => !groupedKeys.includes(item.key)).map(item => item.key) });
+                const labels = { review: 'Ревью', duty_list: 'Дежурства', feature_ready: 'Готовность фич', patch_message: 'Патчи', jira_worklog: 'Учёт времени', reminders: 'Напоминания', message_forwarding: 'Пересылки', teamcity: 'Сборки', calendar_settings: 'Календарь', invite: 'Приглашения', profile: 'Мой профиль', commands: 'Команды' };
+                groups.forEach(group => { const items = group.keys.map(key => workspaceMenu.find(item => item.key === key)).filter(Boolean); if (!items.length) return; %>
+                    <div class="workspace-nav-caption"><%= group.title %></div>
+                    <% items.forEach(item => { %>
+                    <a class="workspace-nav-link <%= workspaceActiveKey === item.key ? 'is-active' : '' %>" href="<%= item.url %>" <%- workspaceActiveKey === item.key ? 'aria-current="page"' : '' %>><i class="bi <%= item.icon %>" aria-hidden="true"></i><%= labels[item.key] || item.title %></a>
+                    <% }); %>
+                <% }); %>
+                <% if (workspaceAdminMenu.length) { %>
+                    <details class="workspace-admin-nav" <%- workspaceAdminMenu.some(item => item.key === workspaceActiveKey) ? 'open' : '' %>>
+                    <summary><i class="bi bi-shield-check" aria-hidden="true"></i>Администрирование</summary>
+                    <% workspaceAdminMenu.forEach(item => { %>
+                    <a class="workspace-nav-link <%= workspaceActiveKey === item.key ? 'is-active' : '' %>" href="<%= item.url %>" <%- workspaceActiveKey === item.key ? 'aria-current="page"' : '' %>><i class="bi <%= item.icon %>" aria-hidden="true"></i><%= item.title %></a>
+                    <% }); %>
+                    </details>
+                <% } %>
+            </nav>
+            <div class="workspace-sidebar-footer">
+                <% if (isAuthenticated && user) { %>
+                    <div class="workspace-person"><span class="workspace-avatar" aria-hidden="true"><%= (user.displayName || user.username || '?').slice(0, 1).toUpperCase() %><% if (user.photo) { %><img src="<%= user.photo %>" alt="" width="36" height="36" data-user-avatar><% } %></span><span><strong><%= user.displayName %></strong><small><%= user.email || user.username %></small></span></div>
+                    <form action="/auth/logout" method="post"><button type="submit" class="workspace-nav-link w-100"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Выйти</button></form>
+                <% } else { %><a class="btn btn-primary w-100" href="/auth/yandex">Войти через Яндекс</a><% } %>
+            </div>
+        </div>
+    </aside>
+    <div class="workspace-main">
+        <header class="workspace-topbar">
+            <button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#workspaceSidebar" aria-controls="workspaceSidebar" aria-label="Открыть меню"><i class="bi bi-list" aria-hidden="true"></i></button>
+            <div class="workspace-breadcrumb"><span>Рабочее пространство</span><span aria-hidden="true">/</span><strong><%= workspaceHome ? 'Обзор' : blocks.title %></strong></div>
+            <button class="btn workspace-theme-button" type="button" data-theme-toggle aria-label="Переключить тему"><i class="bi bi-circle-half" aria-hidden="true"></i><span data-theme-label>Тема</span></button>
+        </header>
+        <main id="workspaceContent" class="workspace-content" tabindex="-1"><%- body %></main>
+        <footer class="workspace-footer"><span>CaseOneBot · v<%= appVersion %></span><a href="<%= workspaceSwitchUrl %>">Прежний интерфейс</a><a href="https://github.com/deimosowen/Mattermost_CaseOneBot" target="_blank" rel="noopener noreferrer">GitHub <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></footer>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+    <script src="/js/workspace.js?v=2"></script>
+    <script src="/js/dashboard.js"></script>
+    <script src="/js/workspace-pages.js"></script>
+</body>
+</html>

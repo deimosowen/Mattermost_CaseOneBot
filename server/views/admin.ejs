@@ -1,70 +1,12 @@
 <% layout('layout') -%>
-    <% block('title', 'Админ-панель' ); -%>
-
-        <style>
-            .admin-stat {
-                border-left: 4px solid;
-                transition: transform 0.15s;
-            }
-            .admin-stat:hover {
-                transform: translateY(-2px);
-            }
-            .admin-stat.green { border-left-color: var(--bs-success); }
-            .admin-stat.red { border-left-color: var(--bs-danger); }
-            .admin-stat.blue { border-left-color: var(--bs-primary); }
-            .admin-stat.yellow { border-left-color: var(--bs-warning); }
-            .health-dot {
-                width: 10px; height: 10px; border-radius: 50%; display: inline-block;
-            }
-            .health-dot.ok { background: var(--bs-success); }
-            .health-dot.err { background: var(--bs-danger); }
-            .health-dot.off { background: var(--bs-secondary); }
-            .admin-card {
-                border: 1px solid var(--bs-border-color);
-                border-radius: 0.75rem;
-                overflow: hidden;
-            }
-            .admin-card-header {
-                padding: 1rem 1.25rem;
-                border-bottom: 1px solid var(--bs-border-color);
-                background: var(--bs-body-bg);
-            }
-            .admin-card-body {
-                padding: 1.25rem;
-            }
-            .log-viewer {
-                background: #1a1b26;
-                color: #a9b1d6;
-                border-radius: 0.5rem;
-                padding: 1rem;
-                max-height: 420px;
-                overflow-y: auto;
-                font-family: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', 'Courier New', monospace;
-                font-size: 0.8rem;
-                line-height: 1.6;
-                white-space: pre-wrap;
-                word-wrap: break-word;
-            }
-            [data-bs-theme="dark"] .log-viewer {
-                background: #0d1117;
-                color: #c9d1d9;
-                border: 1px solid #30363d;
-            }
-            .log-viewer::-webkit-scrollbar { width: 8px; }
-            .log-viewer::-webkit-scrollbar-track { background: transparent; }
-            .log-viewer::-webkit-scrollbar-thumb { background: #444; border-radius: 4px; }
-        </style>
-
-        <div class="container-fluid px-4 py-3">
-            <div class="d-flex align-items-center justify-content-between mb-4">
-                <h3 class="mb-0"><i class="bi bi-shield-check me-2"></i>Админ-панель</h3>
-                <div class="d-flex gap-2 align-items-center">
-                    <small class="text-muted"><i class="bi bi-clock me-1"></i><span id="currentTime"></span></small>
-                </div>
-            </div>
-
-            <div class="row g-3 mb-4">
-                <div class="col-md-3">
+<% block('title', 'Админ-панель'); -%>
+<div class="container admin-overview my-4">
+<div class="admin-page-heading"><div class="workspace-page-title"><h1>Админ-панель</h1><p class="workspace-page-description">Состояние сервисов, управление доступом и диагностика.</p></div><a class="btn btn-outline-secondary btn-sm" href="/"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>На главную</a></div>
+<% const adminLinks = typeof workspaceAdminMenu !== 'undefined' ? workspaceAdminMenu.filter(item => item.url !== '/admin') : []; %>
+<% if (adminLinks.length) { %><nav class="admin-quick-links" aria-label="Разделы управления"><% adminLinks.forEach(item => { %><a href="<%= item.url %>"><i class="bi <%= item.icon %>" aria-hidden="true"></i><span><%= item.title %></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a><% }); %></nav><% } %>
+<section aria-labelledby="adminIntegrationsTitle"><div class="admin-section-heading"><div><h2 id="adminIntegrationsTitle">Интеграции</h2><p id="currentTime" role="status">Проверяем доступность…</p></div><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshHealth"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить</button></div>
+<div class="row g-3 mb-4 admin-health-grid">
+                <div class="col-6 col-xl-3">
                     <div class="card admin-card admin-stat green shadow-sm">
                         <div class="admin-card-body">
                             <div class="d-flex justify-content-between align-items-start">
@@ -78,7 +20,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-xl-3">
                     <div class="card admin-card admin-stat blue shadow-sm">
                         <div class="admin-card-body">
                             <div class="d-flex justify-content-between align-items-start">
@@ -92,7 +34,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-xl-3">
                     <div class="card admin-card admin-stat yellow shadow-sm">
                         <div class="admin-card-body">
                             <div class="d-flex justify-content-between align-items-start">
@@ -106,7 +48,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="col-md-3">
+                <div class="col-6 col-xl-3">
                     <div class="card admin-card admin-stat red shadow-sm">
                         <div class="admin-card-body">
                             <div class="d-flex justify-content-between align-items-start">
@@ -122,212 +64,8 @@
                 </div>
             </div>
 
-            <div class="row g-3 mb-4">
-                <div class="col-lg-4">
-                    <div class="card admin-card shadow-sm h-100">
-                        <div class="admin-card-header d-flex justify-content-between align-items-center py-2">
-                            <span class="fw-semibold"><i class="bi bi-gear me-2"></i>Система</span>
-                            <button class="btn btn-sm btn-outline-secondary" id="refreshSystemInfo"><i class="bi bi-arrow-clockwise"></i></button>
-                        </div>
-                        <div class="admin-card-body p-2" id="systemInfo">
-                            <div class="text-center py-2"><div class="spinner-border spinner-border-sm text-secondary"></div></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-lg-8">
-                    <div class="card admin-card shadow-sm h-100">
-                        <div class="admin-card-header py-2">
-                            <span class="fw-semibold"><i class="bi bi-person-badge me-2"></i>Профиль</span>
-                        </div>
-                        <div class="admin-card-body py-2 px-3">
-                            <div class="d-flex flex-column gap-1 small">
-                                <div><span class="text-muted">Имя:</span> <span class="fw-semibold"><%= user?.displayName || 'N/A' %></span></div>
-                                <div><span class="text-muted">Email:</span> <%= adminInfo?.email || 'N/A' %></div>
-                                <div><span class="text-muted">MM:</span> <code class="user-select-all"><%= adminInfo?.mattermostUserId || 'N/A' %></code></div>
-                                <div><span class="text-muted">Yandex:</span> <code class="user-select-all"><%= adminInfo?.yandexId || 'N/A' %></code></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="card admin-card shadow-sm">
-                <div class="admin-card-header d-flex justify-content-between align-items-center">
-                    <span class="fw-semibold"><i class="bi bi-file-text me-2"></i>Логи</span>
-                    <div class="d-flex gap-2 align-items-center">
-                        <select id="logDateSelect" class="form-select form-select-sm" style="width:auto;min-width:130px"></select>
-                        <select id="logModuleSelect" class="form-select form-select-sm" style="width:auto;min-width:110px"></select>
-                        <button class="btn btn-sm btn-outline-primary" id="refreshLog"><i class="bi bi-arrow-clockwise"></i></button>
-                    </div>
-                </div>
-                <div class="admin-card-body p-0">
-                    <div id="latestLogContainer" class="log-viewer">Загрузка...</div>
-                </div>
-            </div>
-        </div>
-
-        <script>
-            let currentDate = '';
-            let currentModule = 'app';
-
-            document.getElementById('currentTime').textContent = new Date().toLocaleString('ru-RU');
-
-            function setHealth(id, status, ms, message) {
-                const dot = document.getElementById(`health-${id}-dot`);
-                const label = document.getElementById(`health-${id}`);
-                const msEl = document.getElementById(`health-${id}-ms`);
-                if (status === 'ok') {
-                    dot.className = 'health-dot ok';
-                    label.textContent = 'Доступен';
-                    label.className = 'fw-bold text-success';
-                    msEl.textContent = `${ms}ms`;
-                } else if (status === 'not_configured') {
-                    dot.className = 'health-dot off';
-                    label.textContent = 'Не настроен';
-                    label.className = 'fw-bold text-muted';
-                    msEl.textContent = '';
-                } else {
-                    dot.className = 'health-dot err';
-                    label.textContent = 'Ошибка';
-                    label.className = 'fw-bold text-danger';
-                    msEl.textContent = message || '';
-                }
-            }
-
-            async function loadHealth() {
-                try {
-                    const r = await fetch('/admin/api/health');
-                    const data = await r.json();
-                    for (const [k, v] of Object.entries(data)) {
-                        setHealth(k, v.status, v.ms, v.message);
-                    }
-                } catch (e) {
-                    ['gitlab', 'jira', 'teamcity', 'mattermost'].forEach(id => setHealth(id, 'error', null, e.message));
-                }
-            }
-
-            async function loadSystemInfo() {
-                const el = document.getElementById('systemInfo');
-                try {
-                    const r = await fetch('/admin/api/system-info');
-                    const d = await r.json();
-                    const mem = (d.memory.rss / 1024 / 1024).toFixed(1);
-                    const hours = Math.floor(d.uptime / 3600);
-                    const mins = Math.floor((d.uptime % 3600) / 60);
-                    const items = [
-                        { icon: 'bi-cpu', label: 'Node', value: `<code>${d.nodeVersion}</code>` },
-                        { icon: 'bi-hdd', label: 'RAM', value: `${mem} MB` },
-                        { icon: 'bi-clock-history', label: 'Аптайм', value: `${hours}ч ${mins}м` },
-                        { icon: 'bi-database', label: 'Платформа', value: `<code>${d.platform}</code>` },
-                    ];
-                    if (d.database?.size) items.push({ icon: 'bi-database-fill', label: 'БД', value: `${(d.database.size / 1024 / 1024).toFixed(1)} MB` });
-                    el.innerHTML = `<div class="d-flex flex-wrap gap-3">${items.map(i => `
-                        <div class="d-flex align-items-center gap-2">
-                            <i class="bi ${i.icon} text-muted"></i>
-                            <span class="text-muted small">${i.label}</span>
-                            <span class="fw-semibold small">${i.value}</span>
-                        </div>`).join('')}</div>`;
-                } catch (e) {
-                    el.innerHTML = `<div class="text-danger small">${e.message}</div>`;
-                }
-            }
-
-            async function loadLogFiles() {
-                try {
-                    const r = await fetch('/admin/api/log-files');
-                    const d = await r.json();
-                    const sel = document.getElementById('logDateSelect');
-                    sel.innerHTML = '';
-                    (d.dates || []).forEach(dt => {
-                        const o = document.createElement('option');
-                        o.value = dt;
-                        o.textContent = dt;
-                        sel.appendChild(o);
-                    });
-                    if (d.dates?.length && !currentDate) currentDate = d.dates[0];
-                    if (currentDate && d.dates?.includes(currentDate)) sel.value = currentDate;
-                } catch (e) {
-                    console.error(e);
-                }
-            }
-
-            function updateModuleSelect(modules) {
-                const sel = document.getElementById('logModuleSelect');
-                const prev = sel.value || currentModule;
-                sel.innerHTML = '';
-                (modules || []).forEach(m => {
-                    const o = document.createElement('option');
-                    o.value = m;
-                    o.textContent = m;
-                    sel.appendChild(o);
-                });
-                if (modules.includes(prev)) {
-                    sel.value = prev;
-                    currentModule = prev;
-                } else if (modules.length) {
-                    currentModule = modules[0];
-                    sel.value = currentModule;
-                }
-            }
-
-            async function loadLatestLog() {
-                const el = document.getElementById('latestLogContainer');
-                try {
-                    const date = document.getElementById('logDateSelect').value;
-                    const mod = document.getElementById('logModuleSelect').value || 'app';
-                    const p = new URLSearchParams();
-                    if (date) p.set('date', date);
-                    p.set('module', mod);
-                    const r = await fetch(`/admin/api/latest-log?${p}`);
-                    const d = await r.json();
-                    if (d.currentDate) currentDate = d.currentDate;
-                    if (d.currentModule) currentModule = d.currentModule;
-                    if (d.availableDates) {
-                        const sel = document.getElementById('logDateSelect');
-                        sel.innerHTML = '';
-                        d.availableDates.forEach(dt => {
-                            const o = document.createElement('option');
-                            o.value = dt;
-                            o.textContent = dt;
-                            sel.appendChild(o);
-                        });
-                        if (d.availableDates.includes(currentDate)) sel.value = currentDate;
-                    }
-                    if (d.availableModules) updateModuleSelect(d.availableModules);
-                    if (d.error) {
-                        el.innerHTML = `<span class="text-warning">${d.error}</span>`;
-                        return;
-                    }
-                    if (d.logContent) {
-                        const header = `# ${d.logFile} | ${d.logModified} | ${d.showingLastLines}/${d.totalLines} строк\n`;
-                        el.innerHTML = (header + d.logContent)
-                            .replace(/&/g, '&amp;')
-                            .replace(/</g, '&lt;')
-                            .replace(/>/g, '&gt;')
-                            .replace(/\r\n/g, '\n')
-                            .replace(/\n/g, '<br>');
-                    } else {
-                        el.textContent = 'Лог-файл не найден';
-                    }
-                } catch (e) {
-                    el.innerHTML = `<span class="text-danger">${e.message}</span>`;
-                }
-            }
-
-            document.addEventListener('DOMContentLoaded', () => {
-                loadHealth();
-                loadSystemInfo();
-                loadLogFiles().then(() => loadLatestLog());
-
-                document.getElementById('refreshSystemInfo')?.addEventListener('click', loadSystemInfo);
-                document.getElementById('refreshLog')?.addEventListener('click', loadLatestLog);
-                document.getElementById('logDateSelect')?.addEventListener('change', e => {
-                    currentDate = e.target.value;
-                    loadLatestLog();
-                });
-                document.getElementById('logModuleSelect')?.addEventListener('change', e => {
-                    currentModule = e.target.value;
-                    loadLatestLog();
-                });
-            });
-        </script>
+            </section>
+<section class="card admin-card mb-4"><div class="admin-card-header"><h2><i class="bi bi-cpu me-2" aria-hidden="true"></i>Система</h2><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshSystemInfo"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить</button></div><div class="admin-card-body" id="systemInfo" aria-live="polite">Загрузка данных системы…</div></section>
+<section class="card admin-card admin-logs"><div class="admin-card-header"><div><h2><i class="bi bi-file-text me-2" aria-hidden="true"></i>Логи</h2><p>Выберите дату и модуль для просмотра последних записей.</p></div><button type="button" class="btn btn-outline-secondary btn-sm" id="refreshLog"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить</button></div><div class="admin-log-filters"><label for="logDateSelect">Дата<select id="logDateSelect" class="form-select form-select-sm"></select></label><label for="logModuleSelect">Модуль<select id="logModuleSelect" class="form-select form-select-sm"></select></label></div><div id="latestLogContainer" class="log-viewer" tabindex="0" aria-label="Содержимое логов">Загрузка…</div></section>
+<details class="admin-account"><summary>Данные текущего аккаунта <i class="bi bi-chevron-down" aria-hidden="true"></i></summary><dl><dt>Имя</dt><dd><%= user?.displayName || '—' %></dd><dt>Email</dt><dd><%= adminInfo?.email || '—' %></dd><dt>Mattermost ID</dt><dd><code><%= adminInfo?.mattermostUserId || '—' %></code></dd><dt>Yandex ID</dt><dd><code><%= adminInfo?.yandexId || '—' %></code></dd></dl></details>
+</div><link rel="stylesheet" href="/css/admin-overview.css"><script src="/js/admin-overview.js"></script>
