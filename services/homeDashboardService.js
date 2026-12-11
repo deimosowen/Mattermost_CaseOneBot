@@ -20,7 +20,28 @@ async function timed(promise, milliseconds = 7000) {
     } finally { clearTimeout(timer); }
 }
 
-function createService({ getTasks, getUser, getMember, getChannel, getPermalink, fetchTask, jiraHost }) {
+function mergeRequestLabel(url, index, total) {
+    const match = String(url).match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);
+    if (match) return `${match[1]}!${match[2]}`;
+    return total > 1 ? `Merge request ${index + 1}` : 'Merge request';
+}
+
+function canonicalMergeRequestUrl(value) {
+    const match = String(value || '').match(/^(https?:\/\/\S+?\/-\/merge_requests\/\d+)(?=$|[/?#])/i);
+    return match ? match[1] : value;
+}
+
+function buildMergeRequests(task, links) {
+    const urls = [];
+    // Основной MR задачи — первым, затем остальные в порядке добавления
+    for (const value of [task.merge_request_url, ...(links || []).map(link => link.merge_request_url)]) {
+        const url = safeUrl(canonicalMergeRequestUrl(value));
+        if (url && !urls.includes(url)) urls.push(url);
+    }
+    return urls.map((url, index) => ({ url, label: mergeRequestLabel(url, index, urls.length) }));
+}
+
+function createService({ getTasks, getUser, getMember, getChannel, getPermalink, fetchTask, jiraHost, getMergeRequests }) {
     async function list(userId) {
         const identity = await timed(getUser(userId));
         if (!identity || identity.id !== userId) throw new Error('Mattermost identity unavailable');
@@ -46,14 +67,22 @@ function createService({ getTasks, getUser, getMember, getChannel, getPermalink,
                 }
             }
         }));
-        const visible = candidates.filter(task => channels.has(task.channel_id)).map(task => ({
+        const visibleTasks = candidates.filter(task => channels.has(task.channel_id));
+        let linksByTask = new Map();
+        if (getMergeRequests && visibleTasks.length) {
+            try { linksByTask = await getMergeRequests(visibleTasks.map(task => task.id)); } catch (_) { partial = true; }
+        }
+        const visible = visibleTasks.map(task => {
+            const mergeRequests = buildMergeRequests(task, linksByTask.get(task.id));
+            return {
             id: task.id, key: task.task_key, status: task.status,
             channel: channels.get(task.channel_id), reviewer: task.reviewer,
             createdAt: task.created_at, updatedAt: task.updated_at,
-            postId: task.post_id, mergeRequestUrl: safeUrl(task.merge_request_url),
+            postId: task.post_id, mergeRequestUrl: mergeRequests[0]?.url || null, mergeRequests,
             assignedToMe: reviewerMatches(task.reviewer, identity), submittedByMe: task.user_id === userId,
             href: `/dashboard/reviews/${encodeURIComponent(task.id)}`
-        })).sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')) || a.id - b.id);
+            };
+        }).sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')) || a.id - b.id);
         return { assigned: visible.filter(task => task.assignedToMe), submitted: visible.filter(task => task.submittedByMe), partial, checkedAt: new Date().toISOString() };
     }
 
@@ -85,7 +114,8 @@ function getService() {
         service = createService({ getTasks: () => tasks.getReviewTasksByStatus('In Review'),
             getUser: mm.getUser, getMember: (channelId, userId) => client.getChannelMember(channelId, userId),
             getChannel: mm.getChannelById, getPermalink: mm.getPostPermalink,
-            fetchTask: key => jira.fetchTask(key), jiraHost: process.env.JIRA_HOST });
+            fetchTask: key => jira.fetchTask(key), jiraHost: process.env.JIRA_HOST,
+            getMergeRequests: ids => tasks.getMergeRequestsForReviewTasks(ids) });
     }
     return service;
 }

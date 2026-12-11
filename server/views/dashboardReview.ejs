@@ -12,11 +12,17 @@
             <dt>Ваша роль</dt><dd><%= [task.assignedToMe ? 'Ревьювер' : '', task.submittedByMe ? 'Автор публикации' : ''].filter(Boolean).join(' · ') %></dd>
             <dt>Канал</dt><dd><%= task.channel %></dd>
             <dt>Ревьюверы</dt><dd><%= task.reviewer || 'Не назначены' %></dd>
+            <% const mergeRequests = task.mergeRequests || (task.mergeRequestUrl ? [{ url: task.mergeRequestUrl, label: 'Merge request' }] : []); %>
+            <% if (mergeRequests.length > 1) { %><dt>Merge requests (<%= mergeRequests.length %>)</dt><dd>
+                <ul class="list-unstyled mb-0"><% mergeRequests.forEach(function (mr) { %>
+                    <li><a href="<%= mr.url %>" target="_blank" rel="noopener noreferrer"><%= mr.label %> ↗</a></li>
+                <% }) %></ul>
+            </dd><% } %>
             <dt>Последнее обновление</dt><dd><time data-local-time="<%= task.updatedAt || task.createdAt %>"><%= task.updatedAt || task.createdAt %> UTC</time></dd>
         </dl>
         <div class="d-flex flex-wrap gap-2 mt-4">
             <% if (task.jiraUrl) { %><a class="btn btn-primary" href="<%= task.jiraUrl %>" target="_blank" rel="noopener noreferrer">Задача в Jira ↗</a><% } %>
-            <% if (task.mergeRequestUrl) { %><a class="btn btn-outline-secondary" href="<%= task.mergeRequestUrl %>" target="_blank" rel="noopener noreferrer">Merge request ↗</a><% } %>
+            <% if (mergeRequests.length === 1) { %><a class="btn btn-outline-secondary" href="<%= mergeRequests[0].url %>" target="_blank" rel="noopener noreferrer">Merge request ↗</a><% } %>
             <% if (task.postUrl) { %><a class="btn btn-outline-secondary" href="<%= task.postUrl %>" target="_blank" rel="noopener noreferrer">Обсуждение в Mattermost ↗</a><% } %>
         </div>
     </div>
