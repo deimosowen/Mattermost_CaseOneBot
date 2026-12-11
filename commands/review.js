@@ -8,10 +8,7 @@ const {
 const {
     getReviewTaskByKey,
     getReviewTaskByPostId,
-    updateReviewTaskStatus,
     updateReviewTaskReviewer,
-    updateReviewTaskMetadata,
-    addTaskNotification,
 } = require('../db/models/reviewTask');
 
 const JiraService = require('../services/jiraService');
@@ -121,7 +118,7 @@ module.exports = async ({ post_id, user_id, user_name, args }) => {
         // 2) Определить ключ задачи и получить актуальные данные из Jira
         const key = taskKey || reviewTask.task_key;
         const task = await JiraService.fetchTask(key);
-        const mergeRequestLink = reviewTaskService.getMergeRequestUrl(task, mergeRequest);
+        const mergeRequestLinks = reviewTaskService.getMergeRequestUrls(task, mergeRequest);
         let taskStatus = task.status;
 
         // 3) Получаем доступные пользователю каналы ревью и обрабатываем все целевые каналы
@@ -137,8 +134,6 @@ module.exports = async ({ post_id, user_id, user_name, args }) => {
                 const repeatedMsg = reviewTaskService.buildRepeatedReviewMessage(key, taskStatus, reviewer, reviewTask);
 
                 await postMessageInTreed(reviewTask.post_id, repeatedMsg);
-
-                await updateReviewTaskStatus({ task_key: key, status: JiraStatusType.INREVIEW });
 
                 // Обновляем ревьюера, если указан явно
                 let finalReviewer = reviewer;
@@ -157,30 +152,17 @@ module.exports = async ({ post_id, user_id, user_name, args }) => {
                     }
                 }
 
-                const gitlabMergeRequestId = mergeRequestLink
-                    ? await reviewTaskService.processGitlabMergeRequest(mergeRequestLink)
-                    : reviewTask.gitlab_merge_request_id;
-                const updatedMergeRequestUrl = mergeRequestLink || reviewTask.merge_request_url || null;
-
-                await updateReviewTaskMetadata({
-                    task_key: key,
-                    channel_id: reviewTask.channel_id || channelId,
-                    post_id: reviewTask.post_id,
-                    user_id: reviewTask.user_id || user_id,
-                    merge_request_url: updatedMergeRequestUrl,
-                    gitlab_merge_request_id: gitlabMergeRequestId || reviewTask.gitlab_merge_request_id || null,
-                });
-
-                await addTaskNotification(reviewTask.id);
-                await reviewTaskService.notifyReviewThreadReady({
-                    reviewTaskId: reviewTask.id,
-                    taskKey: key,
-                    postId: reviewTask.post_id,
+                // Статус, метаданные и MR: новые ссылки добавляются к уже отслеживаемым
+                const { added } = await reviewTaskService.updateExistingReviewTask(reviewTask, {
                     channelId: reviewTask.channel_id || channelId,
+                    postId: reviewTask.post_id,
                     userId: reviewTask.user_id || user_id,
-                    mergeRequestUrl: updatedMergeRequestUrl,
-                    gitlabMergeRequestId: gitlabMergeRequestId || reviewTask.gitlab_merge_request_id || null,
+                    mergeRequestUrls: mergeRequestLinks,
                 });
+                if (added.length) {
+                    const title = added.length === 1 ? 'Добавлен Merge Request' : 'Добавлены Merge Request';
+                    await postMessageInTreed(reviewTask.post_id, `${title}:\n${reviewTaskService.formatMergeRequestLinks(added)}`);
+                }
                 continue;
             }
 
@@ -194,7 +176,7 @@ module.exports = async ({ post_id, user_id, user_name, args }) => {
             // 3.5) Формируем сообщение с учетом кастомного текста для канала
             const message = await reviewTaskService.prepareReviewMessage(
                 task,
-                mergeRequestLink,
+                mergeRequestLinks,
                 user_name,
                 reviewer,
                 messageText,
@@ -218,18 +200,14 @@ module.exports = async ({ post_id, user_id, user_name, args }) => {
                 continue;
             }
 
-            // Обрабатываем GitLab merge request
-            const gitlabMergeRequestId = await reviewTaskService.processGitlabMergeRequest(mergeRequestLink);
-
-            // Создаем или обновляем reviewTask
+            // Создаем или обновляем reviewTask и ставим все MR на отслеживание
             await reviewTaskService.createOrUpdateReviewTask({
                 taskKey: key,
                 channelId,
                 postId: post.id,
                 userId: user_id,
-                mergeRequestUrl: mergeRequestLink || null,
+                mergeRequestUrls: mergeRequestLinks,
                 reviewer: reviewerResolved,
-                gitlabMergeRequestId,
             });
 
             // Поведение оставлено как было:

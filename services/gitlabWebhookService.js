@@ -1,6 +1,11 @@
 const { getMergeRequestById, updateMergeRequestStatus } = require('../db/models/gitlab');
 const { getFeaturesWithOpenMRs, getFeatureReadyById, updateMergeRequestConflictMonitoring } = require('../db/models/featureReady');
-const { getReviewTaskByGitlabMergeRequestId, updateReviewTaskStatus } = require('../db/models/reviewTask');
+const {
+    getReviewTaskMergeRequestsByGitlabMr,
+    getReviewTaskMergeRequests,
+    updateReviewTaskStatus,
+} = require('../db/models/reviewTask');
+const { formatMergeRequestReference } = require('./gitlabService/gitlabHelper');
 const { postMessageInTreed, addReaction } = require('../mattermost/utils');
 const JiraService = require('./jiraService');
 const JiraStatusType = require('../types/jiraStatusTypes');
@@ -45,6 +50,13 @@ const SKIP_REVIEW_NOTIFICATIONS = ['new', 'commented'];
 // Дебаунс: хранилище последних состояний конфликтов
 const conflictState = new Map();
 
+// Статусы, после которых MR больше не ждёт ревью
+const REVIEW_DONE_STATUSES = [STATUSES.APPROVED, STATUSES.MERGED, STATUSES.CLOSED];
+
+// Вебхуки по MR обрабатываются последовательно: иначе два почти одновременных
+// аппрува разных MR одной задачи читают устаревшие статусы друг друга.
+let mergeRequestQueue = Promise.resolve();
+
 class GitlabWebhookService {
     async handleWebhook(body, headers) {
         if (!config.USE_GITLAB_WEBHOOK) {
@@ -54,7 +66,9 @@ class GitlabWebhookService {
 
         try {
             if (body.object_kind === 'merge_request') {
-                await this._handleMergeRequest(body);
+                const run = mergeRequestQueue.then(() => this._handleMergeRequest(body));
+                mergeRequestQueue = run.catch(() => {});
+                await run;
             } else {
                 logger.debug(`Тип: ${body.object_kind}, пропускаем`);
             }
@@ -78,6 +92,9 @@ class GitlabWebhookService {
             return;
         }
 
+        // Связи с задачами ревью читаем до обновления статуса, чтобы сравнивать с прежним значением
+        const reviewLinks = await getReviewTaskMergeRequestsByGitlabMr(projectId, mrIid);
+
         // Определяем статус из webhook
         const webhookStatus = this._determineStatus(attrs);
         logger.info(`MR !${mrIid} determined status: ${webhookStatus} (db status: ${dbMr.status})`);
@@ -92,7 +109,7 @@ class GitlabWebhookService {
         await this._processFeatureReady(dbMr, webhookStatus, attrs);
 
         // Review: уведомления о статусе
-        await this._processReview(dbMr, webhookStatus);
+        await this._processReview(reviewLinks, webhookStatus, mrIid);
     }
 
     /**
@@ -239,28 +256,55 @@ class GitlabWebhookService {
 
     // ==================== REVIEW ====================
 
-    async _processReview(dbMr, status) {
-        try {
-            const reviewTask = await getReviewTaskByGitlabMergeRequestId(dbMr.id);
-            if (!reviewTask) return;
+    /**
+     * Уведомления в треды ревью. Одна строка reviewLinks — один MR одной задачи,
+     * у задачи может быть несколько MR.
+     */
+    async _processReview(reviewLinks, status, mrIid) {
+        if (!status || !Array.isArray(reviewLinks) || !reviewLinks.length) return;
 
-            if (status && reviewTask.mr_status !== status) {
-                logger.info(`[Review] MR !${dbMr.mr_iid} status: ${reviewTask.mr_status} -> ${status}`);
-                await updateReviewTaskStatus({ status, task_key: reviewTask.task_key });
+        for (const link of reviewLinks) {
+            try {
+                if (link.mr_status === status) continue;
+
+                logger.info(`[Review] ${link.task_key} MR !${mrIid} status: ${link.mr_status} -> ${status}`);
+                await updateMergeRequestStatus(link.gitlab_merge_request_id, status);
+
+                const taskLinks = (await getReviewTaskMergeRequests(link.id)) || [];
+                const statuses = taskLinks
+                    .filter(item => item.gitlab_merge_request_id)
+                    .map(item => (item.gitlab_merge_request_id === link.gitlab_merge_request_id ? status : item.mr_status))
+                    // null — строка MR удалена, такой MR не учитываем
+                    .filter(item => item != null);
+                const multiple = taskLinks.length > 1;
+
+                // Статус задачи меняем, когда все её MR пришли к одному статусу
+                // или когда ни один MR больше не ждёт ревью (последнее событие определяет статус)
+                const allSame = statuses.length && statuses.every(item => item === status);
+                const allDone = statuses.length && statuses.every(item => REVIEW_DONE_STATUSES.includes(item));
+                if (allSame || allDone) {
+                    await updateReviewTaskStatus({ status, task_key: link.task_key });
+                }
 
                 if (!SKIP_REVIEW_NOTIFICATIONS.includes(status)) {
-                    const message = REVIEW_STATUS_MESSAGES[status] || `ℹ️ Статус MR изменился: *${status}*`;
-                    await postMessageInTreed(reviewTask.post_id, message);
+                    let message = REVIEW_STATUS_MESSAGES[status] || `ℹ️ Статус MR изменился: *${status}*`;
+                    if (multiple) {
+                        message += `\n${formatMergeRequestReference(link.merge_request_url)}`;
+                    }
+                    await postMessageInTreed(link.post_id, message);
                 }
 
-                if (status === STATUSES.APPROVED) {
-                    await addReaction(reviewTask.post_id, 'heavy_check_mark');
+                const allApproved = statuses
+                    .filter(item => item !== STATUSES.CLOSED)
+                    .every(item => item === STATUSES.APPROVED || item === STATUSES.MERGED);
+                if (status === STATUSES.APPROVED && allApproved) {
+                    await addReaction(link.post_id, 'heavy_check_mark');
                 }
 
-                logger.info(`[Review] Уведомление: MR !${dbMr.mr_iid} -> ${status}`);
+                logger.info(`[Review] Уведомление: ${link.task_key} MR !${mrIid} -> ${status}`);
+            } catch (error) {
+                logger.error(`[Review] Ошибка: ${error.message}`);
             }
-        } catch (error) {
-            logger.error(`[Review] Ошибка: ${error.message}`);
         }
     }
 }

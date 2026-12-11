@@ -86,13 +86,14 @@
                                             </div>
                                         </div><div class="mb-3" id="mergeRequestContainer">
                                             <label for="mergeRequest" class="form-label">
-                                                <strong>Merge Request</strong>
+                                                <strong>Merge Requests</strong>
+                                                <span class="badge text-bg-secondary ms-1" id="mergeRequestCount" hidden></span>
                                             </label>
-                                            <select class="form-select" id="mergeRequest" name="mergeRequest">
-                                                <option value="">Выберите MR из списка или введите ссылку...</option>
+                                            <select class="form-select" id="mergeRequest" name="mergeRequests" multiple>
                                             </select>
-                                            <div class="form-text">Выберите из списка по задаче или введите ссылку на
-                                                Merge Request вручную</div>
+                                            <div class="form-text">По умолчанию выбраны все открытые MR задачи. Можно убрать
+                                                лишние или добавить свои ссылки — по одной или сразу несколько через пробел
+                                                или запятую. Бот будет отслеживать каждый выбранный MR.</div>
                                         </div><div class="mb-3" id="messageContainer" style="display: none;">
                                             <label for="messageText" class="form-label">
                                                 <strong>Текст сообщения</strong>
@@ -155,7 +156,7 @@
 </div></form>
 <aside class="card review-preview-panel" aria-labelledby="reviewPreviewTitle"><div class="card-body">
 <div class="workspace-section-heading"><h2 id="reviewPreviewTitle">Перед отправкой</h2><i class="bi bi-eye" aria-hidden="true"></i></div>
-<dl class="review-summary"><dt>Задача</dt><dd id="summaryTask">Не выбрана</dd><dt>Канал</dt><dd id="summaryChannel">Не выбран</dd><dt>Ревьювер</dt><dd id="summaryReviewer">Автоматически</dd></dl>
+<dl class="review-summary"><dt>Задача</dt><dd id="summaryTask">Не выбрана</dd><dt>Канал</dt><dd id="summaryChannel">Не выбран</dd><dt>Ревьювер</dt><dd id="summaryReviewer">Автоматически</dd><dt>MR</dt><dd id="summaryMergeRequests">Все MR задачи</dd></dl>
 <button type="button" class="btn btn-outline-secondary w-100" id="previewBtn" onclick="previewMessage()"><i class="bi bi-eye me-1" aria-hidden="true"></i>Предпросмотр сообщения</button>
 <p id="previewStatus" class="form-text" role="status">Предпросмотр не отправляет сообщение и не меняет статус задачи.</p>
 <div id="previewContainer" style="display:none;"><div id="previewContent" class="review-message-preview"></div></div>
@@ -357,40 +358,88 @@
                         mrSelect = null;
                     }
                     if (selectEl) {
-                        selectEl.innerHTML = '<option value="">Выберите MR из списка или введите ссылку...</option>';
+                        selectEl.innerHTML = '';
                         initMergeRequestSelect();
                         if (mrSelect) {
                             list.forEach(function (mr) {
-                                mrSelect.addOption({ value: mr.url, text: mr.title || mr.url });
+                                mrSelect.addOption({ value: mr.url, text: mr.title && mr.title !== mr.url ? mr.title + ' — ' + mergeRequestShortLabel(mr.url) : mergeRequestShortLabel(mr.url) });
                             });
-                            if (list.length === 1) {
-                                mrSelect.setValue(list[0].url);
-                            }
+                            // Все MR задачи выбраны по умолчанию — лишние можно убрать
+                            mrSelect.setValue(list.map(function (mr) { return mr.url; }));
                         }
                     }
+                    updateMergeRequestCount();
                 } catch (error) {
                     console.warn('Error loading task details:', error);
                 }
+            }
+
+            function mergeRequestShortLabel(url) {
+                var match = String(url || '').match(/\/([^/]+)\/-\/merge_requests\/(\d+)/);
+                return match ? match[1] + '!' + match[2] : url;
+            }
+
+            function normalizeMergeRequestInput(input) {
+                var v = (input || '').trim().replace(/[)>\].,;]+$/, '');
+                var match = v.match(/^(https?:\/\/\S+?\/-\/merge_requests\/\d+)(?=$|[/?#])/i);
+                if (match) return match[1];
+                return /^https?:\/\/\S+merge_requests\S*$/i.test(v) ? v : null;
+            }
+
+            function selectedMergeRequests() {
+                if (mrSelect) {
+                    var value = mrSelect.getValue();
+                    return (Array.isArray(value) ? value : String(value || '').split(',')).map(function (v) { return v.trim(); }).filter(Boolean);
+                }
+                var el = document.getElementById('mergeRequest');
+                return el ? Array.from(el.selectedOptions).map(function (o) { return o.value.trim(); }).filter(Boolean) : [];
+            }
+
+            function updateMergeRequestCount() {
+                var badge = document.getElementById('mergeRequestCount');
+                if (!badge) return;
+                var count = selectedMergeRequests().length;
+                badge.textContent = count;
+                badge.hidden = count < 2;
             }
 
             function initMergeRequestSelect() {
                 var el = document.getElementById('mergeRequest');
                 if (!el || mrSelect) return;
                 mrSelect = new TomSelect('#mergeRequest', {
-                    maxItems: 1,
+                    maxItems: null,
                     valueField: 'value',
                     labelField: 'text',
                     searchField: ['text', 'value'],
+                    plugins: ['remove_button'],
+                    delimiter: ',',
+                    splitOn: /[\s,;]+/,
+                    persist: false,
+                    hideSelected: true,
+                    closeAfterSelect: false,
                     create: function (input) {
-                        var v = (input || '').trim();
-                        if (/^https?:\/\/.+\/merge_requests\/\d+/i.test(v) || v.indexOf('merge_requests') !== -1) {
-                            return { value: v, text: v };
-                        }
-                        return null;
+                        // Несколько ссылок, набранных через пробел/запятую, превращаем в отдельные MR
+                        var self = this;
+                        var values = String(input || '').split(/[\s,;]+/).map(normalizeMergeRequestInput).filter(Boolean);
+                        if (!values.length) return null;
+                        values.slice(1).forEach(function (v) {
+                            if (!self.options[v]) self.addOption({ value: v, text: mergeRequestShortLabel(v) });
+                            self.addItem(v, true);
+                        });
+                        return { value: values[0], text: mergeRequestShortLabel(values[0]) };
                     },
                     createOnBlur: true,
-                    placeholder: 'Выберите MR из списка или введите ссылку...',
-                    options: []
+                    placeholder: 'Выберите MR из списка или вставьте ссылки...',
+                    options: [],
+                    onChange: updateMergeRequestCount,
+                    render: {
+                        option_create: function (data, escape) {
+                            return '<div class="create">Добавить MR <strong>' + escape(data.input) + '</strong>…</div>';
+                        },
+                        no_results: function () {
+                            return '<div class="no-results">Вставьте ссылку на Merge Request</div>';
+                        }
+                    }
                 });
             }
 
@@ -619,7 +668,7 @@
                     taskKey: tasksSelect ? tasksSelect.getValue() : document.getElementById('taskKey').value,
                     channelId: document.getElementById('channelId').value,
                     contentType,
-                    mergeRequest: contentType === 'pr' ? (mrSelect ? mrSelect.getValue() : document.getElementById('mergeRequest').value).trim() : null,
+                    mergeRequests: contentType === 'pr' ? selectedMergeRequests() : [],
                     messageText: contentType === 'message' ? document.getElementById('messageText').value.trim() : null,
                     reviewer: reviewersSelect?.items.length ? reviewersSelect.items.join(', ') : null,
                     reviewType,
@@ -653,6 +702,9 @@
                 const channel = document.getElementById('channelId');
                 document.getElementById('summaryChannel').textContent = data.channelId ? channel.selectedOptions[0].textContent : 'Не выбран';
                 document.getElementById('summaryReviewer').textContent = data.reviewType === 'arch' ? data.archReviewTag || 'Тег архитектурного ревью' : data.reviewer || 'Автоматически (если настроено)';
+                document.getElementById('summaryMergeRequests').textContent = data.contentType !== 'pr'
+                    ? 'Не используются'
+                    : (data.mergeRequests.length ? data.mergeRequests.map(mergeRequestShortLabel).join(', ') : 'Все MR задачи');
                 previewVersion++;
                 document.getElementById('previewContainer').style.display = 'none';
                 document.getElementById('previewStatus').textContent = 'Обновите предпросмотр, чтобы проверить текущее сообщение. Автоматический ревьювер уточняется при отправке.';
@@ -675,6 +727,7 @@
                     document.getElementById('reviewForm').reset();
                     if (tasksSelect) tasksSelect.clear();
                     if (mrSelect) { mrSelect.clear(); mrSelect.clearOptions(); }
+                    updateMergeRequestCount();
                     if (reviewersSelect) reviewersSelect.clear();
                     toggleReviewTypeBlocks('normal');
                     document.getElementById('mergeRequestContainer').style.display = 'block';
@@ -697,7 +750,7 @@
                 const version = previewVersion; button.disabled = true;
                 const status = document.getElementById('previewStatus'); status.textContent = 'Подготавливаем предпросмотр…';
                 try {
-                    const params = new URLSearchParams(Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value || ''])));
+                    const params = new URLSearchParams(Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Array.isArray(value) ? value.join(',') : (value || '')])));
                     const result = await fetchJsonWithTimeout('/review/api/preview?' + params.toString());
                     if (result.error) throw new Error(result.error);
                     if (version !== previewVersion) return;

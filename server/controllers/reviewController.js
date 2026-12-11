@@ -515,7 +515,7 @@ router.get('/api/task-details', async (req, res) => {
             url: pr.url,
             title: pr.sourceBranch || pr.title || pr.url
         }));
-        const mergeRequestUrl = mergeRequestUrls.length === 1 ? mergeRequestUrls[0].url : null;
+        const mergeRequestUrl = mergeRequestUrls.length ? mergeRequestUrls[0].url : null;
 
         res.json({
             taskKey: task.key,
@@ -586,7 +586,7 @@ router.get('/api/channel-users', async (req, res) => {
 // API: Отправка сообщения в канал для ревью
 router.post('/api/send', async (req, res) => {
     try {
-        const { taskKey, mergeRequest, messageText, contentType, reviewer, channelId, reviewType, archReviewTag } = req.body;
+        const { taskKey, mergeRequest, mergeRequests, messageText, contentType, reviewer, channelId, reviewType, archReviewTag } = req.body;
         const isArchReview = reviewType === 'arch';
         const user_id = req.user?.mattermostUserId;
 
@@ -625,15 +625,15 @@ router.post('/api/send', async (req, res) => {
             return res.status(404).json({ error: `Задача ${taskKey} не найдена в Jira` });
         }
 
-        // Получаем merge request URL
-        const mergeRequestLink = contentType === 'pr'
-            ? (mergeRequest || reviewTaskService.getMergeRequestUrl(task, null))
-            : null;
+        // Получаем все merge request URL (выбранные пользователем или все MR задачи)
+        const mergeRequestLinks = contentType === 'pr'
+            ? reviewTaskService.getMergeRequestUrls(task, mergeRequests ?? mergeRequest)
+            : [];
 
         // Формируем сообщение (для архитектурного ревью — IN ARCH-REVIEW и тег вместо ревьюверов)
         const message = await reviewTaskService.prepareReviewMessage(
             task,
-            mergeRequestLink,
+            mergeRequestLinks,
             user_name,
             isArchReview ? null : reviewer,
             messageText,
@@ -666,18 +666,14 @@ router.post('/api/send', async (req, res) => {
         // Отправляем сообщение в канал
         const post = await postMessage(channelId, messageToPost);
 
-        // Обрабатываем GitLab merge request
-        const gitlabMergeRequestId = await reviewTaskService.processGitlabMergeRequest(mergeRequestLink);
-
-        // Создаем или обновляем запись reviewTask
+        // Создаем или обновляем запись reviewTask и ставим все MR на отслеживание
         await reviewTaskService.createOrUpdateReviewTask({
             taskKey,
             channelId,
             postId: post.id,
             userId: user_id,
-            mergeRequestUrl: contentType === 'pr' ? mergeRequestLink : null,
+            mergeRequestUrls: mergeRequestLinks,
             reviewer: reviewerResolved,
-            gitlabMergeRequestId,
         });
 
         res.json({
@@ -695,7 +691,7 @@ router.post('/api/send', async (req, res) => {
 // API: Предпросмотр сообщения
 router.get('/api/preview', async (req, res) => {
     try {
-        const { taskKey, mergeRequest, messageText, contentType, reviewer, reviewType, archReviewTag } = req.query;
+        const { taskKey, mergeRequest, mergeRequests, messageText, contentType, reviewer, reviewType, archReviewTag } = req.query;
         const isArchReview = reviewType === 'arch';
         const user_id = req.user?.mattermostUserId;
 
@@ -722,15 +718,15 @@ router.get('/api/preview', async (req, res) => {
             return res.status(404).json({ error: `Задача ${taskKey} не найдена в Jira` });
         }
 
-        // Получаем merge request URL
-        const mergeRequestLink = contentType === 'pr'
-            ? (mergeRequest || reviewTaskService.getMergeRequestUrl(task, null))
-            : null;
+        // Получаем все merge request URL (выбранные пользователем или все MR задачи)
+        const mergeRequestLinks = contentType === 'pr'
+            ? reviewTaskService.getMergeRequestUrls(task, mergeRequests ?? mergeRequest)
+            : [];
 
         // Формируем сообщение
         let message = await reviewTaskService.prepareReviewMessage(
             task,
-            mergeRequestLink,
+            mergeRequestLinks,
             user_name,
             isArchReview ? null : reviewer,
             messageText,

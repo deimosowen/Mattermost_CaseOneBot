@@ -55,10 +55,12 @@ test('settings failure is visible and a retry restores architecture selection', 
 test('reviewer payload preserves existing optional selection, without assignment modes', () => {
     const values = { channelId: 'channel', taskKey: 'CASEM-1', mergeRequest: '', messageText: '', archReviewTag: '@arch' };
     const context = vm.createContext({ tasksSelect: null, mrSelect: null, reviewersSelect: { items: ['@one', '@two'] },
+        selectedMergeRequests: () => ['https://g/a/-/merge_requests/1', 'https://g/b/-/merge_requests/2'],
         document: { getElementById: id => ({ value: values[id] }), querySelector: selector => ({ value: selector.includes('reviewType') ? 'normal' : 'pr' }) } });
     const start = source.indexOf('function reviewPayload()');
     vm.runInContext(source.slice(start, source.indexOf('function showReviewResult', start)), context);
     expect(context.reviewPayload().reviewer).toBe('@one, @two');
+    expect(context.reviewPayload().mergeRequests).toEqual(['https://g/a/-/merge_requests/1', 'https://g/b/-/merge_requests/2']);
     context.reviewersSelect.items = [];
     expect(context.reviewPayload().reviewer).toBeNull();
     expect(source).not.toContain('assignmentMode');

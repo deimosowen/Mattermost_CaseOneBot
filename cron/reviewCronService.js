@@ -1,5 +1,6 @@
 const BaseCronService = require('./baseCronService');
-const { getReviewTaskWithNotClosedMRs } = require('../db/models/reviewTask');
+const { getReviewTaskWithNotClosedMRs, getReviewTaskMergeRequests } = require('../db/models/reviewTask');
+const { formatMergeRequestReference } = require('../services/gitlabService/gitlabHelper');
 const { postMessageInTreed, addReaction } = require('../mattermost/utils');
 const GitlabService = require('../services/gitlabService');
 const reviewDistributionService = require('../services/reviewDistributionService');
@@ -32,10 +33,13 @@ class ReviewCronService extends BaseCronService {
                     if (mr.status !== reviewTask.mr_status) {
                         await this.gitlab.updateReviewTaskStatus(reviewTask.gitlab_merge_request_id, mr.status);
 
-                        const message = this._formatStatusMessage(mr.status);
+                        let message = this._formatStatusMessage(mr.status);
+                        if (Number(reviewTask.task_mr_count) > 1) {
+                            message += `\n${formatMergeRequestReference(reviewTask.merge_request_url)}`;
+                        }
                         await postMessageInTreed(reviewTask.post_id, message);
 
-                        if (mr.status === this.statuses.APPROVED) {
+                        if (mr.status === this.statuses.APPROVED && await this._allMergeRequestsApproved(reviewTask.id)) {
                             await addReaction(reviewTask.post_id, this.reaction);
                         }
                     }
@@ -54,11 +58,25 @@ class ReviewCronService extends BaseCronService {
     }
 
     /**
+     * Все MR задачи аппрувнуты или уже влиты (для одного MR — то же, что «этот MR аппрувнут»).
+     */
+    async _allMergeRequestsApproved(reviewTaskId) {
+        const links = await getReviewTaskMergeRequests(reviewTaskId);
+        // mr_status == null — строка MR удалена; такие связи не учитываем
+        const tracked = links.filter(link => link.gitlab_merge_request_id && link.mr_status != null
+            && link.mr_status !== this.statuses.CLOSED);
+        return tracked.length > 0
+            && tracked.every(link => [this.statuses.APPROVED, this.statuses.MERGED].includes(link.mr_status));
+    }
+
+    /**
      * Обрабатывает автоматическое назначение ревьюеров для задач без назначенного ревьюера
      */
     async _processAutoReviewAssignment() {
         try {
-            const reviewTasks = await getReviewTaskWithNotClosedMRs();
+            const rows = await getReviewTaskWithNotClosedMRs();
+            // Одна строка на каждый MR — оставляем по одной на задачу
+            const reviewTasks = [...new Map(rows.map(row => [row.id, row])).values()];
 
             for (const reviewTask of reviewTasks) {
                 // Проверяем, есть ли уже назначенный ревьюер

@@ -29,4 +29,18 @@ describe('parseCommand function', () => {
         expect(result).toEqual(expectedOutput);
     });
 
+    it('parses several merge request links in review command', () => {
+        const result = parseCommand('!review CASEM-1 https://g/a/-/merge_requests/1 https://g/b/-/merge_requests/2,https://g/c/-/merge_requests/3 @dev');
+        expect(result).toEqual(['!review', 'CASEM-1', [
+            'https://g/a/-/merge_requests/1', 'https://g/b/-/merge_requests/2', 'https://g/c/-/merge_requests/3',
+        ], '@dev']);
+    });
+
+    it('keeps single merge request link as a string and reviewer glued by comma', () => {
+        expect(parseCommand('!review CASEM-1 @bob,https://g/a/-/merge_requests/1'))
+            .toEqual(['!review', 'CASEM-1', 'https://g/a/-/merge_requests/1', '@bob']);
+        expect(parseCommand('!review CASEM-1 <https://g/a/-/merge_requests/1>,@bob'))
+            .toEqual(['!review', 'CASEM-1', 'https://g/a/-/merge_requests/1', '@bob']);
+    });
+
 });

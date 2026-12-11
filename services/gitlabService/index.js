@@ -101,7 +101,7 @@ class GitlabService {
             const existing = await getMergeRequestById(mr.project_id, mr.mr_iid);
             if (existing) {
                 logger.warn(`Merge request ${mr.mr_iid} уже существует в БД.`);
-                return existing;
+                return existing.id;
             }
             const lastId = await addMergeRequestToDb({
                 project_id: mr.project_id,

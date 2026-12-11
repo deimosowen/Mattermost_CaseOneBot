@@ -98,8 +98,25 @@ const deleteMergeRequestById = async (id) => {
     });
 }
 
+/**
+ * Удаляет merge request, только если на него больше не ссылаются задачи ревью и фичи.
+ * @returns {Promise<number>} количество удалённых строк
+ */
+const deleteMergeRequestIfUnused = async (id) => {
+    if (!id) return 0;
+    const result = await db.runAsync(`
+        DELETE FROM gitlab_merge_requests
+        WHERE id = ?
+          AND NOT EXISTS (SELECT 1 FROM review_task_merge_requests WHERE gitlab_merge_request_id = ?)
+          AND NOT EXISTS (SELECT 1 FROM review_task WHERE gitlab_merge_request_id = ?)
+          AND NOT EXISTS (SELECT 1 FROM feature_merge_requests WHERE merge_request_id = ?)
+    `, [id, id, id, id]);
+    return result.changes;
+}
+
 module.exports = {
     getProjectByName,
+    deleteMergeRequestIfUnused,
     addProject,
     addMergeRequest,
     getMergeRequestById,

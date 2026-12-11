@@ -17,6 +17,7 @@ jest.mock('../../../services/jiraService/jiraHelper', () => ({
     extractTaskNumber: jest.fn(),
 }));
 jest.mock('../../../services/gitlabService/gitlabHelper', () => ({
+    ...jest.requireActual('../../../services/gitlabService/gitlabHelper'),
     parseGitlabMrUrl: jest.fn(),
 }));
 jest.mock('../../../config', () => ({
@@ -50,6 +51,8 @@ const {
     updateReviewTaskReviewer,
     updateReviewTaskMetadata,
     addTaskNotification,
+    getReviewTaskMergeRequests,
+    addReviewTaskMergeRequest,
 } = require('../../../db/models/reviewTask');
 
 const { getEnabledReviewChannelIdsForUser } = require('../../../services/reviewChannelAvailabilityService');
@@ -88,6 +91,10 @@ beforeEach(() => {
     parseGitlabMrUrl.mockReturnValue(null);
     GitlabService.getProjectByName.mockResolvedValue(null);
     GitlabService.addMergeRequest.mockResolvedValue(null);
+    getReviewTaskMergeRequests.mockReset();
+    getReviewTaskMergeRequests.mockResolvedValue([]);
+    addReviewTaskMergeRequest.mockReset();
+    addReviewTaskMergeRequest.mockResolvedValue({ id: 1, created: true });
 });
 
 module.exports = {
@@ -107,6 +114,8 @@ module.exports = {
     updateReviewTaskReviewer,
     updateReviewTaskMetadata,
     addTaskNotification,
+    getReviewTaskMergeRequests,
+    addReviewTaskMergeRequest,
     getEnabledReviewChannelIdsForUser,
 
     // jira

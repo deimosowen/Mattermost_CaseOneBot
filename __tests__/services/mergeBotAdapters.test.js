@@ -80,5 +80,41 @@ test('Jira uses action name, atomic transition comment and feature field by disp
     const jira=createJira({baseUrl:'https://example.com',http});
     expect((await jira.getIssue('CASEM-1')).featureBranch).toBe('feature/one');
     await jira.transition('CASEM-1','open','why'); expect(http.post).toHaveBeenCalledWith('/issue/CASEM-1/transitions',{transition:{id:'7'},update:{comment:[{add:{body:'why'}}]}});
-    await expect(jira.transition('CASEM-1','Close')).rejects.toThrow();
+    await expect(jira.transition('CASEM-1','Resolve')).rejects.toThrow();
+});
+
+test('Jira resolves Closed by target status and sends the allowed Fixed resolution ID', async () => {
+    const http = { get: jest.fn(async () => ({data:{transitions:[{id:'1441',name:'Close Issue',to:{name:'Closed'},fields:{resolution:{required:true,operations:['set'],allowedValues:[{id:'10000',name:'Done'},{id:'1',name:'Fixed'}]}}}]}})), post: jest.fn() };
+    await createJira({http}).transition('CASEM-98401','Closed');
+    expect(http.get).toHaveBeenCalledWith('/issue/CASEM-98401/transitions',{params:{expand:'transitions.fields'}});
+    expect(http.post).toHaveBeenCalledWith('/issue/CASEM-98401/transitions',{transition:{id:'1441'},fields:{resolution:{id:'1'}}});
+});
+test('Jira preserves exact action precedence over target status matches',async()=>{
+    const http={get:jest.fn(async()=>({data:{transitions:[{id:'1',name:'Closed'},{id:'2',name:'Close Issue',to:{name:'Closed'}}]}})),post:jest.fn()};
+    await createJira({http}).transition('CASEM-1','Closed');
+    expect(http.post).toHaveBeenCalledWith('/issue/CASEM-1/transitions',{transition:{id:'1'}});
+});
+test.each([
+    [{id:'1',name:'Close A',to:{name:'Closed'}},{id:'2',name:'Close B',to:{name:'Closed'}}],
+    [{id:'1',name:'Closed',fields:{resolution:{required:true,allowedValues:[{id:'2',name:"Won't Fix"}]}}}],
+    [{id:'1',name:'Closed',fields:{customfield_1:{required:true,name:'Reason'}}}]
+].map(transitions => [transitions]))('Jira refuses ambiguous transitions or unresolved required fields',async transitions=>{
+    const http={get:jest.fn(async()=>({data:{transitions}})),post:jest.fn()};
+    await expect(createJira({http}).transition('CASEM-1','Closed')).rejects.toMatchObject({publicMessage:expect.any(String)});
+    expect(http.post).not.toHaveBeenCalled();
+});
+test('Jira leaves a default resolution to the workflow',async()=>{
+    const http={get:jest.fn(async()=>({data:{transitions:[{id:'1',name:'Closed',fields:{resolution:{required:true,hasDefaultValue:true}}}]}})),post:jest.fn()};
+    await createJira({http}).transition('CASEM-1','Closed');
+    expect(http.post).toHaveBeenCalledWith('/issue/CASEM-1/transitions',{transition:{id:'1'}});
+});
+test('Jira treats an already closed BOXES issue as complete for the Close action',async()=>{
+    const http={get:jest.fn().mockResolvedValueOnce({data:{transitions:[]}}).mockResolvedValueOnce({data:{fields:{status:{name:'Closed'}}}}),post:jest.fn()};
+    await createJira({http}).transition('BOXES-1','Close');
+    expect(http.post).not.toHaveBeenCalled();
+});
+test('Jira treats an already closed issue as complete without a second transition',async()=>{
+    const http={get:jest.fn().mockResolvedValueOnce({data:{transitions:[]}}).mockResolvedValueOnce({data:{fields:{status:{name:'Closed'}}}}),post:jest.fn()};
+    await createJira({http}).transition('CASEM-1','Closed');
+    expect(http.post).not.toHaveBeenCalled();
 });
