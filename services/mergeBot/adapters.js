@@ -120,9 +120,10 @@ function createJira({ proxyUrl, username, password, http }) {
             const transition = matches[0];
             if (!transition) {
                 // Retrying a completed close must not execute another workflow action.
-                if (action.toLowerCase() === 'closed' && !comment) {
+                // «Close» (BOXES) и «Closed» ведут в один статус Closed.
+                if (/^closed?$/i.test(action) && !comment) {
                     const current = await client.get('/issue/' + enc(key), { params: { fields: 'status' } });
-                    if (same(current.data.fields?.status?.name)) return;
+                    if (String(current.data.fields?.status?.name || '').toLowerCase() === 'closed') return;
                 }
                 fail(`Переход «${action}» недоступен для ${key}`);
             }
