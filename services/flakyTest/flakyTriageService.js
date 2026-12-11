@@ -245,7 +245,8 @@ async function getReviewContextForMergeRequest(mergeRequestUrl) {
             channel_id: reviewTask.channel_id,
             author_user_id: reviewTask.user_id,
             task_key: reviewTask.task_key,
-            merge_request_url: reviewTask.merge_request_url || mergeRequestUrl,
+            // Ссылка именно проверяемого MR: у задачи их может быть несколько
+            merge_request_url: mergeRequestUrl || reviewTask.merge_request_url,
         });
 
         const mrInfo = await GitlabService.getMergeRequestInfo(project.project_id, parsed.mrIid);
@@ -257,7 +258,7 @@ async function getReviewContextForMergeRequest(mergeRequestUrl) {
                 channel_id: reviewTask.channel_id,
                 author_user_id: reviewTask.user_id,
                 task_key: reviewTask.task_key,
-                merge_request_url: reviewTask.merge_request_url || mergeRequestUrl,
+                merge_request_url: mergeRequestUrl || reviewTask.merge_request_url,
                 project_id: project.project_id,
                 mr_iid: parsed.mrIid,
             },
