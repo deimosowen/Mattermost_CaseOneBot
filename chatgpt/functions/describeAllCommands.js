@@ -29,7 +29,7 @@ const describeAllCommands = async () => {
 
 **Jira и ревью:**
 \`!jira\` - Открыть логирование времени из календаря в Jira.
-\`!review [task_key] [merge_request] [reviewer]\` - Отправить задачу на ревью.
+\`!review [task_key] [merge_request ...] [reviewer]\` - Отправить задачу на ревью (можно указать несколько MR).
 \`!reop [комментарий]\` - Вернуть задачу из ревью в доработку.
 \`!review-settings help\` - Справка по настройкам распределения ревьюеров.
 

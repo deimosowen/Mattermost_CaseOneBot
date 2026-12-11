@@ -2,7 +2,7 @@ const JiraService = require('./jiraService');
 const GitlabService = require('./gitlabService');
 const reviewDistributionService = require('./reviewDistributionService');
 const { getUserByEmail, getUserByUsername } = require('../mattermost/utils');
-const { parseGitlabMrUrl } = require('./gitlabService/gitlabHelper');
+const { parseGitlabMrUrl, canonicalizeMergeRequestUrl, formatMergeRequestReference } = require('./gitlabService/gitlabHelper');
 const { isToDoStatus, isInProgressStatus } = require('./jiraService/jiraHelper');
 const domainEventBus = require('./domainEventBus');
 const JiraStatusType = require('../types/jiraStatusTypes');
@@ -13,6 +13,8 @@ const {
     updateReviewTaskReviewer,
     updateReviewTaskMetadata,
     addTaskNotification,
+    getReviewTaskMergeRequests,
+    addReviewTaskMergeRequest,
 } = require('../db/models/reviewTask');
 const logger = require('../logger');
 
@@ -36,7 +38,11 @@ async function notifyReviewThreadReady({
     userId,
     mergeRequestUrl,
     gitlabMergeRequestId,
+    mergeRequests,
 }) {
+    const list = Array.isArray(mergeRequests)
+        ? mergeRequests
+        : (mergeRequestUrl ? [{ url: mergeRequestUrl, gitlabMergeRequestId: gitlabMergeRequestId || null }] : []);
     await domainEventBus.emitAsync('review.thread_ready', {
         reviewTaskId,
         taskKey,
@@ -45,6 +51,7 @@ async function notifyReviewThreadReady({
         userId,
         mergeRequestUrl,
         gitlabMergeRequestId,
+        mergeRequests: list,
     });
 }
 
@@ -53,6 +60,7 @@ async function notifyReviewThreadReadyFromTask(reviewTask) {
         return;
     }
 
+    const links = (reviewTask.id ? await getReviewTaskMergeRequests(reviewTask.id) : null) || [];
     await notifyReviewThreadReady({
         reviewTaskId: reviewTask.id,
         taskKey: reviewTask.task_key,
@@ -61,7 +69,15 @@ async function notifyReviewThreadReadyFromTask(reviewTask) {
         userId: reviewTask.user_id,
         mergeRequestUrl: reviewTask.merge_request_url,
         gitlabMergeRequestId: reviewTask.gitlab_merge_request_id,
+        mergeRequests: links.length ? toMergeRequestPayload(links) : undefined,
     });
+}
+
+function toMergeRequestPayload(links) {
+    return (links || []).map(link => ({
+        url: link.merge_request_url,
+        gitlabMergeRequestId: link.gitlab_merge_request_id || null,
+    }));
 }
 
 /**
@@ -123,24 +139,60 @@ async function getReviewer(reviewer, task) {
 }
 
 /**
- * Получить URL merge request из задачи или явно переданного значения
+ * Нормализует список ссылок на MR: принимает строку (ссылки через пробел/запятую/перевод строки),
+ * массив строк или вложенные массивы. Убирает дубли и хвосты вида /diffs.
+ * @param {string|string[]|null} value
+ * @returns {string[]}
+ */
+function normalizeMergeRequestUrls(value) {
+    const raw = Array.isArray(value) ? value.flat(Infinity) : [value];
+    const result = [];
+    for (const item of raw) {
+        if (item == null) continue;
+        String(item)
+            .split(/[\s,;]+/)
+            .map(part => canonicalizeMergeRequestUrl(part.replace(/^<|>$/g, '')))
+            .filter(url => url && /^https?:\/\/\S+$/i.test(url))
+            .forEach(url => {
+                if (!result.includes(url)) result.push(url);
+            });
+    }
+    return result;
+}
+
+/**
+ * Получить все URL merge request: явно переданные или все открытые MR из задачи Jira
  * @param {Object} task - Задача из Jira
- * @param {string|null} mergeRequest - Явно переданный merge request
- * @returns {string|null} - URL merge request или null
+ * @param {string|string[]|null} mergeRequests - Явно переданные merge request
+ * @returns {string[]} - Список URL (может быть пустым)
+ */
+function getMergeRequestUrls(task, mergeRequests) {
+    const explicit = normalizeMergeRequestUrls(mergeRequests);
+    if (explicit.length) {
+        return explicit;
+    }
+    const fromTask = Array.isArray(task?.pullRequests) ? task.pullRequests.map(pr => pr?.url) : [];
+    return normalizeMergeRequestUrls(fromTask);
+}
+
+/**
+ * Первый (основной) URL merge request — для обратной совместимости
+ * @param {Object} task - Задача из Jira
+ * @param {string|string[]|null} mergeRequest - Явно переданный merge request
+ * @returns {string|null}
  */
 function getMergeRequestUrl(task, mergeRequest) {
-    if (mergeRequest) {
-        return mergeRequest;
-    } else if (task.pullRequests && task.pullRequests.length === 1) {
-        return task.pullRequests[0].url;
-    }
-    return null;
+    return getMergeRequestUrls(task, mergeRequest)[0] || null;
+}
+
+function formatMergeRequestLinks(urls) {
+    return normalizeMergeRequestUrls(urls).map(url => `[${url}](${url})`).join('\n');
 }
 
 /**
  * Формирование сообщения для ревью
  * @param {Object} task - Задача из Jira
- * @param {string|null} mergeRequest - URL merge request
+ * @param {string|string[]|null} mergeRequest - URL merge request (один или несколько)
  * @param {string} userName - Имя пользователя
  * @param {string|null} reviewer - Ревьювер (для обычного ревью)
  * @param {string|null} messageText - Дополнительный текст сообщения (для UI)
@@ -155,15 +207,18 @@ async function prepareReviewMessage(task, mergeRequest, userName, reviewer, mess
 
     // Добавляем merge request или текст сообщения
     if (contentType === 'pr') {
-        const mergeRequestLink = mergeRequest || getMergeRequestUrl(task, null);
-        if (mergeRequestLink) {
-            msg += `\n[${mergeRequestLink}](${mergeRequestLink})`;
+        const links = formatMergeRequestLinks(getMergeRequestUrls(task, mergeRequest));
+        if (links) {
+            msg += `\n${links}`;
         }
     } else if (contentType === 'message' && messageText) {
         msg += `\n${messageText}`;
-    } else if (mergeRequest) {
+    } else {
         // Для команды (без contentType)
-        msg += `\n[${mergeRequest}](${mergeRequest})`;
+        const links = formatMergeRequestLinks(mergeRequest);
+        if (links) {
+            msg += `\n${links}`;
+        }
     }
 
     msg += `\nАвтор: ${userName}`;
@@ -249,17 +304,133 @@ async function processGitlabMergeRequest(mergeRequestUrl) {
             return null;
         }
 
-        const gitlabMergeRequestId = await GitlabService.addMergeRequest({
+        const result = await GitlabService.addMergeRequest({
             project_id: project.project_id,
             mr_iid: mergeRequestData.mrIid,
             status: GitlabService.STATUSES.NEW,
         });
 
-        return gitlabMergeRequestId;
+        // addMergeRequest может вернуть как id, так и уже существующую строку
+        const gitlabMergeRequestId = result && typeof result === 'object' ? result.id : result;
+        return Number.isInteger(Number(gitlabMergeRequestId)) && gitlabMergeRequestId ? Number(gitlabMergeRequestId) : null;
     } catch (error) {
         logger.error(`Ошибка при обработке GitLab MR ${mergeRequestUrl}: ${error.message}`);
         return null;
     }
+}
+
+/**
+ * Регистрирует MR в GitLab-трекинге для каждой ссылки.
+ * @param {string[]} urls
+ * @returns {Promise<Array<{url: string, gitlabMergeRequestId: number|null}>>}
+ */
+async function processGitlabMergeRequests(urls) {
+    const result = [];
+    for (const url of normalizeMergeRequestUrls(urls)) {
+        result.push({ url, gitlabMergeRequestId: await processGitlabMergeRequest(url) });
+    }
+    return result;
+}
+
+/**
+ * Привязывает MR к задаче ревью: новые ссылки регистрируются в GitLab-трекинге,
+ * уже привязанные не дублируются.
+ * @returns {Promise<{links: Array, added: string[]}>} links — все MR задачи, added — новые ссылки
+ */
+async function attachMergeRequestsToReviewTask(reviewTask, urls, knownGitlabIds = new Map()) {
+    const existing = (await getReviewTaskMergeRequests(reviewTask.id)) || [];
+    // Ключ — каноничная ссылка: старые записи могли сохраниться с хвостами вроде /diffs
+    const byUrl = new Map();
+    for (const link of existing) {
+        const key = canonicalizeMergeRequestUrl(link.merge_request_url);
+        if (key && !byUrl.has(key)) byUrl.set(key, link);
+    }
+
+    // Легаси-запись, созданная до появления таблицы связей
+    const legacyUrl = canonicalizeMergeRequestUrl(reviewTask.merge_request_url);
+    if (legacyUrl && !byUrl.has(legacyUrl)) {
+        await addReviewTaskMergeRequest({
+            review_task_id: reviewTask.id,
+            merge_request_url: legacyUrl,
+            gitlab_merge_request_id: reviewTask.gitlab_merge_request_id || null,
+        });
+        byUrl.set(legacyUrl, { merge_request_url: legacyUrl, gitlab_merge_request_id: reviewTask.gitlab_merge_request_id });
+    }
+
+    const added = [];
+    for (const url of normalizeMergeRequestUrls(urls)) {
+        const link = byUrl.get(url);
+        if (link && link.gitlab_merge_request_id) continue;
+
+        const gitlabMergeRequestId = knownGitlabIds.has(url)
+            ? knownGitlabIds.get(url)
+            : await processGitlabMergeRequest(url);
+        const result = await addReviewTaskMergeRequest({
+            review_task_id: reviewTask.id,
+            // Для уже привязанного MR дополняем существующую запись, а не создаём дубль
+            merge_request_url: link ? link.merge_request_url : url,
+            gitlab_merge_request_id: gitlabMergeRequestId || null,
+        });
+        if (result?.created) added.push(url);
+    }
+
+    return { links: (await getReviewTaskMergeRequests(reviewTask.id)) || [], added };
+}
+
+function pickPrimaryLink(links, preferredUrls) {
+    for (const url of preferredUrls) {
+        const link = links.find(item => canonicalizeMergeRequestUrl(item.merge_request_url) === url);
+        if (link) return link;
+    }
+    return null;
+}
+
+/**
+ * Обновление существующей reviewTask: статус, метаданные, MR, уведомление и событие.
+ * Новые MR добавляются к уже отслеживаемым, а не заменяют их.
+ * @returns {Promise<{links: Array, added: string[]}>}
+ */
+async function updateExistingReviewTask(reviewTask, {
+    channelId,
+    postId,
+    userId,
+    mergeRequestUrls = [],
+    reviewer = null,
+    knownGitlabIds,
+}) {
+    const taskKey = reviewTask.task_key;
+    const urls = normalizeMergeRequestUrls(mergeRequestUrls);
+
+    await updateReviewTaskStatus({ task_key: taskKey, status: JiraStatusType.INREVIEW });
+    if (reviewer) {
+        await updateReviewTaskReviewer({ task_key: taskKey, reviewer });
+    }
+
+    const { links, added } = await attachMergeRequestsToReviewTask(reviewTask, urls, knownGitlabIds);
+    const primary = pickPrimaryLink(links, urls) || pickPrimaryLink(links, [canonicalizeMergeRequestUrl(reviewTask.merge_request_url)]) || links[0] || null;
+    const mergeRequestUrl = primary?.merge_request_url || reviewTask.merge_request_url || null;
+    const gitlabMergeRequestId = primary?.gitlab_merge_request_id || reviewTask.gitlab_merge_request_id || null;
+
+    await updateReviewTaskMetadata({
+        task_key: taskKey,
+        channel_id: channelId || reviewTask.channel_id,
+        post_id: postId || reviewTask.post_id,
+        user_id: userId || reviewTask.user_id,
+        merge_request_url: mergeRequestUrl,
+        gitlab_merge_request_id: gitlabMergeRequestId,
+    });
+    await addTaskNotification(reviewTask.id);
+    await notifyReviewThreadReady({
+        reviewTaskId: reviewTask.id,
+        taskKey,
+        postId: postId || reviewTask.post_id,
+        channelId: channelId || reviewTask.channel_id,
+        userId: userId || reviewTask.user_id,
+        mergeRequestUrl,
+        gitlabMergeRequestId,
+        mergeRequests: toMergeRequestPayload(links),
+    });
+    return { links, added };
 }
 
 /**
@@ -269,9 +440,10 @@ async function processGitlabMergeRequest(mergeRequestUrl) {
  * @param {string} params.channelId - ID канала
  * @param {string} params.postId - ID поста
  * @param {string} params.userId - ID пользователя
- * @param {string|null} params.mergeRequestUrl - URL merge request
+ * @param {string[]|string|null} params.mergeRequestUrls - URL merge request (все MR задачи)
+ * @param {string|null} params.mergeRequestUrl - URL одного merge request (устаревший вариант)
  * @param {string|null} params.reviewer - Ревьювер
- * @param {number|null} params.gitlabMergeRequestId - ID merge request в GitLab
+ * @param {number|null} params.gitlabMergeRequestId - Уже зарегистрированный ID для первого MR (устаревший вариант)
  * @returns {Promise<number>} - ID reviewTask
  */
 async function createOrUpdateReviewTask({
@@ -280,59 +452,67 @@ async function createOrUpdateReviewTask({
     postId,
     userId,
     mergeRequestUrl,
+    mergeRequestUrls,
     reviewer,
     gitlabMergeRequestId,
 }) {
+    const urls = normalizeMergeRequestUrls(mergeRequestUrls != null ? mergeRequestUrls : mergeRequestUrl);
+    const knownGitlabIds = new Map();
+    if (gitlabMergeRequestId && urls.length) {
+        knownGitlabIds.set(urls[0], gitlabMergeRequestId);
+    }
+
     const reviewTask = await getReviewTaskByKey(taskKey);
 
     if (reviewTask) {
-        // Обновляем существующую запись
-        await updateReviewTaskStatus({ task_key: taskKey, status: JiraStatusType.INREVIEW });
-        if (reviewer) {
-            await updateReviewTaskReviewer({ task_key: taskKey, reviewer });
-        }
-        await updateReviewTaskMetadata({
-            task_key: taskKey,
-            channel_id: channelId || reviewTask.channel_id,
-            post_id: postId || reviewTask.post_id,
-            user_id: userId || reviewTask.user_id,
-            merge_request_url: mergeRequestUrl || reviewTask.merge_request_url || null,
-            gitlab_merge_request_id: gitlabMergeRequestId || reviewTask.gitlab_merge_request_id || null,
-        });
-        await addTaskNotification(reviewTask.id);
-        await notifyReviewThreadReady({
-            reviewTaskId: reviewTask.id,
-            taskKey,
-            postId: postId || reviewTask.post_id,
-            channelId: channelId || reviewTask.channel_id,
-            userId: userId || reviewTask.user_id,
-            mergeRequestUrl: mergeRequestUrl || reviewTask.merge_request_url || null,
-            gitlabMergeRequestId: gitlabMergeRequestId || reviewTask.gitlab_merge_request_id || null,
+        await updateExistingReviewTask(reviewTask, {
+            channelId,
+            postId,
+            userId,
+            mergeRequestUrls: urls,
+            reviewer,
+            knownGitlabIds,
         });
         return reviewTask.id;
-    } else {
-        // Создаем новую запись
-        const reviewTaskId = await addReviewTask({
-            channel_id: channelId,
-            post_id: postId,
-            user_id: userId,
-            task_key: taskKey,
-            merge_request_url: mergeRequestUrl || null,
-            reviewer: reviewer || null,
-            gitlab_merge_request_id: gitlabMergeRequestId || null,
-        });
-        await addTaskNotification(reviewTaskId);
-        await notifyReviewThreadReady({
-            reviewTaskId,
-            taskKey,
-            postId,
-            channelId,
-            userId,
-            mergeRequestUrl: mergeRequestUrl || null,
-            gitlabMergeRequestId: gitlabMergeRequestId || null,
-        });
-        return reviewTaskId;
     }
+
+    const resolved = [];
+    for (const url of urls) {
+        resolved.push({
+            url,
+            gitlabMergeRequestId: knownGitlabIds.has(url) ? knownGitlabIds.get(url) : await processGitlabMergeRequest(url),
+        });
+    }
+    const primary = resolved[0] || null;
+
+    const reviewTaskId = await addReviewTask({
+        channel_id: channelId,
+        post_id: postId,
+        user_id: userId,
+        task_key: taskKey,
+        merge_request_url: primary?.url || null,
+        reviewer: reviewer || null,
+        gitlab_merge_request_id: primary?.gitlabMergeRequestId || null,
+    });
+    for (const item of resolved) {
+        await addReviewTaskMergeRequest({
+            review_task_id: reviewTaskId,
+            merge_request_url: item.url,
+            gitlab_merge_request_id: item.gitlabMergeRequestId || null,
+        });
+    }
+    await addTaskNotification(reviewTaskId);
+    await notifyReviewThreadReady({
+        reviewTaskId,
+        taskKey,
+        postId,
+        channelId,
+        userId,
+        mergeRequestUrl: primary?.url || null,
+        gitlabMergeRequestId: primary?.gitlabMergeRequestId || null,
+        mergeRequests: resolved.map(item => ({ url: item.url, gitlabMergeRequestId: item.gitlabMergeRequestId || null })),
+    });
+    return reviewTaskId;
 }
 
 /**
@@ -384,9 +564,16 @@ module.exports = {
     collectReviewerMentions,
     getReviewer,
     getMergeRequestUrl,
+    getMergeRequestUrls,
+    normalizeMergeRequestUrls,
+    formatMergeRequestLinks,
+    formatMergeRequestReference,
     prepareReviewMessage,
     moveTaskToInReview,
     processGitlabMergeRequest,
+    processGitlabMergeRequests,
+    attachMergeRequestsToReviewTask,
+    updateExistingReviewTask,
     createOrUpdateReviewTask,
     notifyReviewThreadReady,
     notifyReviewThreadReadyFromTask,

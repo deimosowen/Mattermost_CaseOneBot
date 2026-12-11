@@ -40,14 +40,18 @@ function parseReviewCommand(message) {
         parts.splice(codeIndex, 1); // удаляем только если нашли
     }
 
-    // 2) PR/URL
-    let prLink = null;
-    let urlIndex = parts.findIndex(p => /^https?:\/\/\S+/i.test(p));
-    if (urlIndex !== -1) {
-        const m = parts[urlIndex].match(/^https?:\/\/\S+/i);
-        prLink = m ? m[0] : null;
-        parts.splice(urlIndex, 1); // исключаем из дальнейшего разбора
+    // 2) PR/URL: поддерживается несколько ссылок (через пробел или запятую)
+    const prLinks = [];
+    for (let i = parts.length - 1; i >= 0; i--) {
+        if (!/https?:\/\//i.test(parts[i])) continue;
+        const pieces = parts[i].split(',').map(p => p.trim().replace(/^<|>$/g, '')).filter(Boolean);
+        const links = pieces.filter(p => /^https?:\/\/\S+/i.test(p));
+        const rest = pieces.filter(p => !/^https?:\/\/\S+/i.test(p));
+        prLinks.unshift(...links);
+        // ссылки исключаем из дальнейшего разбора, остальное (например, @reviewer) оставляем
+        parts.splice(i, 1, ...rest);
     }
+    const prLink = prLinks.length > 1 ? prLinks : (prLinks[0] || null);
 
     // 3) Ревьюверы: поддержка нескольких упоминаний и разделения запятыми
     const tokens = parts

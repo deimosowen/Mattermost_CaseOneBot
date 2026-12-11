@@ -8,6 +8,7 @@ jest.mock('../../mattermost/utils', () => ({
     getUserByUsername: jest.fn(),
 }));
 jest.mock('../../services/gitlabService/gitlabHelper', () => ({
+    ...jest.requireActual('../../services/gitlabService/gitlabHelper'),
     parseGitlabMrUrl: jest.fn(),
 }));
 jest.mock('../../services/jiraService/jiraHelper', () => ({
@@ -21,6 +22,8 @@ jest.mock('../../db/models/reviewTask', () => ({
     updateReviewTaskReviewer: jest.fn(),
     updateReviewTaskMetadata: jest.fn(),
     addTaskNotification: jest.fn(),
+    getReviewTaskMergeRequests: jest.fn(),
+    addReviewTaskMergeRequest: jest.fn(),
 }));
 jest.mock('../../logger', () => ({
     warn: jest.fn(),
@@ -33,7 +36,9 @@ const reviewTaskService = require('../../services/reviewTaskService');
 
 describe('reviewTaskService', () => {
     beforeEach(() => {
-        jest.clearAllMocks();
+        jest.resetAllMocks();
+        reviewTaskModel.getReviewTaskMergeRequests.mockResolvedValue([]);
+        reviewTaskModel.addReviewTaskMergeRequest.mockResolvedValue({ id: 1, created: true });
         domainEventBus.removeAllListeners('review.thread_ready');
     });
 
@@ -67,6 +72,12 @@ describe('reviewTaskService', () => {
             userId: 'user-1',
             mergeRequestUrl: 'https://gitlab.example/group/project/-/merge_requests/1',
             gitlabMergeRequestId: 7,
+            mergeRequests: [{ url: 'https://gitlab.example/group/project/-/merge_requests/1', gitlabMergeRequestId: 7 }],
+        });
+        expect(reviewTaskModel.addReviewTaskMergeRequest).toHaveBeenCalledWith({
+            review_task_id: 42,
+            merge_request_url: 'https://gitlab.example/group/project/-/merge_requests/1',
+            gitlab_merge_request_id: 7,
         });
     });
 
@@ -82,6 +93,9 @@ describe('reviewTaskService', () => {
             merge_request_url: null,
             gitlab_merge_request_id: null,
         });
+        reviewTaskModel.getReviewTaskMergeRequests
+            .mockResolvedValueOnce([])
+            .mockResolvedValue([{ merge_request_url: 'https://gitlab.example/group/project/-/merge_requests/2', gitlab_merge_request_id: 8 }]);
 
         const id = await reviewTaskService.createOrUpdateReviewTask({
             taskKey: 'CASEM-2',
@@ -110,6 +124,50 @@ describe('reviewTaskService', () => {
             userId: 'new-user',
             mergeRequestUrl: 'https://gitlab.example/group/project/-/merge_requests/2',
             gitlabMergeRequestId: 8,
+            mergeRequests: [{ url: 'https://gitlab.example/group/project/-/merge_requests/2', gitlabMergeRequestId: 8 }],
         });
+    });
+
+    test('adds new merge requests to an existing review task without duplicating tracked ones', async () => {
+        const mr1 = 'https://gitlab.example/group/project/-/merge_requests/1';
+        const mr2 = 'https://gitlab.example/group/project/-/merge_requests/2';
+        reviewTaskModel.getReviewTaskByKey.mockResolvedValue({
+            id: 44, task_key: 'CASEM-3', channel_id: 'c', post_id: 'p', user_id: 'u',
+            merge_request_url: mr1, gitlab_merge_request_id: 5,
+        });
+        reviewTaskModel.getReviewTaskMergeRequests
+            .mockResolvedValueOnce([{ merge_request_url: mr1, gitlab_merge_request_id: 5 }])
+            .mockResolvedValue([
+                { merge_request_url: mr1, gitlab_merge_request_id: 5 },
+                { merge_request_url: mr2, gitlab_merge_request_id: 9 },
+            ]);
+
+        await reviewTaskService.createOrUpdateReviewTask({
+            taskKey: 'CASEM-3',
+            channelId: 'c',
+            postId: 'p',
+            userId: 'u',
+            mergeRequestUrls: [mr1, `${mr2}/diffs`],
+            gitlabMergeRequestId: null,
+        });
+
+        expect(reviewTaskModel.addReviewTaskMergeRequest).toHaveBeenCalledTimes(1);
+        expect(reviewTaskModel.addReviewTaskMergeRequest).toHaveBeenCalledWith({
+            review_task_id: 44, merge_request_url: mr2, gitlab_merge_request_id: null,
+        });
+        expect(reviewTaskModel.updateReviewTaskMetadata).toHaveBeenCalledWith(expect.objectContaining({
+            merge_request_url: mr1, gitlab_merge_request_id: 5,
+        }));
+    });
+
+    test('getMergeRequestUrls returns every Jira MR, explicit links take precedence', () => {
+        const task = { pullRequests: [{ url: 'https://g/a/-/merge_requests/1' }, { url: 'https://g/b/-/merge_requests/2' }] };
+        expect(reviewTaskService.getMergeRequestUrls(task, null)).toEqual([
+            'https://g/a/-/merge_requests/1', 'https://g/b/-/merge_requests/2',
+        ]);
+        expect(reviewTaskService.getMergeRequestUrls(task, 'https://g/c/-/merge_requests/3, https://g/c/-/merge_requests/4 https://g/c/-/merge_requests/3')).toEqual([
+            'https://g/c/-/merge_requests/3', 'https://g/c/-/merge_requests/4',
+        ]);
+        expect(reviewTaskService.getMergeRequestUrl(task, null)).toBe('https://g/a/-/merge_requests/1');
     });
 });

@@ -18,6 +18,8 @@ const {
     isInProgressStatus,
     extractTaskNumber,
     parseGitlabMrUrl,
+    getReviewTaskMergeRequests,
+    addReviewTaskMergeRequest,
 } = require('./review.setup');
 
 const domainEventBus = require('../../../services/domainEventBus');
@@ -266,6 +268,10 @@ describe('review command', () => {
         parseGitlabMrUrl.mockReturnValue({ project: 'caseone/CasePro', mrIid: '15616' });
         GitlabService.getProjectByName.mockResolvedValue({ project_id: 123 });
         GitlabService.addMergeRequest.mockResolvedValue(456);
+        getReviewTaskMergeRequests
+            .mockResolvedValueOnce([])
+            .mockResolvedValue([{ merge_request_url: mrUrl, gitlab_merge_request_id: 456 }]);
+        addReviewTaskMergeRequest.mockResolvedValue({ id: 1, created: true });
 
         await reviewCommand({
             post_id: 'reply-1',
@@ -292,6 +298,49 @@ describe('review command', () => {
             userId: 'author-1',
             mergeRequestUrl: mrUrl,
             gitlabMergeRequestId: 456,
+            mergeRequests: [{ url: mrUrl, gitlabMergeRequestId: 456 }],
         });
+        expect(addReviewTaskMergeRequest).toHaveBeenCalledWith({
+            review_task_id: 779,
+            merge_request_url: mrUrl,
+            gitlab_merge_request_id: 456,
+        });
+        expect(postMessageInTreed).toHaveBeenCalledWith('root-15616', expect.stringContaining('Добавлен Merge Request'));
+    });
+
+    test('новая задача: в сообщение и отслеживание попадают все MR из Jira', async () => {
+        const mr1 = 'https://gitlab.example/caseone/CasePro/-/merge_requests/1';
+        const mr2 = 'https://gitlab.example/caseone/CaseFront/-/merge_requests/2';
+        getReviewTaskByKey.mockResolvedValue(null);
+        JiraService.fetchTask.mockResolvedValue({
+            key: 'CASEM-500',
+            summary: 'Multi MR',
+            status: 'In Review',
+            pullRequests: [{ url: mr1 }, { url: `${mr2}/diffs` }],
+            reviewers: [],
+        });
+        postMessage.mockResolvedValue({ id: 'new-post' });
+        addReviewTask.mockResolvedValue(900);
+        parseGitlabMrUrl.mockImplementation(url => ({ project: url.includes('CaseFront') ? 'CaseFront' : 'CasePro', mrIid: url.endsWith('/1') ? 1 : 2 }));
+        GitlabService.getProjectByName.mockResolvedValue({ project_id: 123 });
+        GitlabService.addMergeRequest.mockResolvedValueOnce(11).mockResolvedValueOnce(12);
+
+        await reviewCommand({
+            post_id: 'post-1',
+            user_id: 'user-1',
+            user_name: 'john',
+            channel_id: 'test-channel-1',
+            args: ['CASEM-500', null, '@dev'],
+        });
+
+        const message = postMessage.mock.calls[0][1];
+        expect(message).toContain(`[${mr1}](${mr1})`);
+        expect(message).toContain(`[${mr2}](${mr2})`);
+        expect(addReviewTask).toHaveBeenCalledWith(expect.objectContaining({
+            merge_request_url: mr1,
+            gitlab_merge_request_id: 11,
+        }));
+        expect(addReviewTaskMergeRequest).toHaveBeenCalledWith({ review_task_id: 900, merge_request_url: mr1, gitlab_merge_request_id: 11 });
+        expect(addReviewTaskMergeRequest).toHaveBeenCalledWith({ review_task_id: 900, merge_request_url: mr2, gitlab_merge_request_id: 12 });
     });
 });
