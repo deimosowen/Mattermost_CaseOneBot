@@ -107,10 +107,41 @@ function createJira({ proxyUrl, username, password, http }) {
         comment: (key, body) => client.post('/issue/' + enc(key) + '/comment', { body }),
         transition: async (key, action, comment) => {
             const url = '/issue/' + enc(key) + '/transitions';
-            const { data } = await client.get(url);
-            const transition = data.transitions.find(item => item.name.toLowerCase() === action.toLowerCase());
-            if (!transition) { const error = new Error('Transition unavailable'); error.publicMessage = `Переход «${action}» недоступен для ${key}`; throw error; }
-            await client.post(url, { transition: { id: transition.id }, ...(comment ? { update: { comment: [{ add: { body: comment } }] } } : {}) });
+            const fail = message => {
+                const error = new Error('Jira transition unavailable');
+                error.publicMessage = message;
+                throw error;
+            };
+            const same = value => typeof value === 'string' && value.toLowerCase() === action.toLowerCase();
+            const { data } = await client.get(url, { params: { expand: 'transitions.fields' } });
+            const named = data.transitions.filter(item => same(item.name));
+            const matches = named.length ? named : data.transitions.filter(item => same(item.to?.name));
+            if (matches.length > 1) fail(`Для «${action}» найдено несколько переходов Jira в ${key}. Уточните workflow.`);
+            const transition = matches[0];
+            if (!transition) {
+                // Retrying a completed close must not execute another workflow action.
+                if (action.toLowerCase() === 'closed' && !comment) {
+                    const current = await client.get('/issue/' + enc(key), { params: { fields: 'status' } });
+                    if (same(current.data.fields?.status?.name)) return;
+                }
+                fail(`Переход «${action}» недоступен для ${key}`);
+            }
+            const fields = {};
+            for (const [name, field] of Object.entries(transition.fields || {})) {
+                if (!field.required || field.hasDefaultValue) continue;
+                if (name === 'comment' && comment) continue;
+                if (name === 'resolution' && (transition.to?.name?.toLowerCase() === 'closed' || action.toLowerCase() === 'closed')) {
+                    // A successful merge is resolved as Fixed; never choose the first enum value.
+                    const resolutions = (field.allowedValues || []).filter(value => value.name?.toLowerCase() === 'fixed' && value.id);
+                    if (resolutions.length === 1 && (!field.operations || field.operations.includes('set'))) {
+                        fields.resolution = { id: resolutions[0].id };
+                        continue;
+                    }
+                    fail(`Для закрытия ${key} требуется доступная резолюция Fixed.`);
+                }
+                fail(`Для перехода «${transition.name}» в ${key} требуется поле «${field.name || name}».`);
+            }
+            await client.post(url, { transition: { id: transition.id }, ...(Object.keys(fields).length ? { fields } : {}), ...(comment ? { update: { comment: [{ add: { body: comment } }] } } : {}) });
         }
     };
 }
